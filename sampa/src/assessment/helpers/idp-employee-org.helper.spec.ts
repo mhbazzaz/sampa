@@ -1,26 +1,34 @@
 import { extractDeputies, toApplicantOrg } from './idp-employee-org.helper';
 
 describe('extractDeputies', () => {
-  it('returns unique deputies from employees and skips those without a department', () => {
+  it('returns unique vice-president deputies and skips employees without one', () => {
     expect(
       extractDeputies([
         {
-          DepartmentId: 'd-it',
-          DepartmentName: 'IT Deputy',
+          VicePresidentId: 'd-it',
+          VicePresidentName: 'IT Deputy',
+          ManagementId: 'mg-infra',
+          ManagementName: 'Infra',
           ADUserName: 'iranet\\ali',
         },
         {
-          DepartmentId: 'd-it',
-          DepartmentName: 'IT Deputy',
+          VicePresidentId: 'd-it',
+          VicePresidentName: 'IT Deputy',
+          ManagementId: 'mg-apps',
+          ManagementName: 'Apps',
           ADUserName: 'iranet\\sara',
         },
         {
-          DepartmentId: 'd-hr',
-          DepartmentName: 'HR Deputy',
+          VicePresidentId: 'd-hr',
+          VicePresidentName: 'HR Deputy',
+          ManagementId: 'mg-people',
+          ManagementName: 'People',
           ADUserName: 'iranet\\nima',
         },
         {
-          ADUserName: 'iranet\\no-dept',
+          DepartmentId: 'mg-only',
+          DepartmentName: 'Some Management',
+          ADUserName: 'iranet\\no-deputy',
         },
       ]),
     ).toEqual([
@@ -31,11 +39,11 @@ describe('extractDeputies', () => {
 });
 
 describe('toApplicantOrg', () => {
-  it('maps department as deputy and keeps management and group', () => {
+  it('maps vice president as deputy and management/department as management', () => {
     expect(
       toApplicantOrg({
-        DepartmentId: 'd-it',
-        DepartmentName: 'IT Deputy',
+        VicePresidentId: 'd-it',
+        VicePresidentName: 'IT Deputy',
         ManagementId: 'mg-infra',
         ManagementName: 'Infra',
         GroupId: 'g-net',
@@ -49,5 +57,16 @@ describe('toApplicantOrg', () => {
       groupId: 'g-net',
       groupName: 'Network',
     });
+  });
+
+  it('does not treat DepartmentId as a deputy', () => {
+    expect(
+      toApplicantOrg({
+        DepartmentId: 'mg-infra',
+        DepartmentName: 'Infra',
+        ManagementId: 'mg-infra',
+        ManagementName: 'Infra',
+      }),
+    ).toBeUndefined();
   });
 });
