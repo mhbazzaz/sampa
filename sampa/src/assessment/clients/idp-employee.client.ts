@@ -32,7 +32,7 @@ export class IdpEmployeeClient {
           timeout: IDP_TIMEOUT_MS,
           params: {
             GetInternalUsers: true,
-            ...(filters.deputyId && { DepartmentId: filters.deputyId }),
+            ...(filters.deputyId && { VicePresidentId: filters.deputyId }),
             ...(filters.managementId && { ManagementId: filters.managementId }),
             ...(filters.groupId && { GroupId: filters.groupId }),
           },

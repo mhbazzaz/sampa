@@ -4,6 +4,14 @@ export type IdpEmployee = {
   adUserName?: string;
   Username?: string;
   username?: string;
+  VicePresidentId?: string;
+  VicePresidentName?: string;
+  vicePresidentId?: string;
+  vicePresidentName?: string;
+  DeputyId?: string;
+  DeputyName?: string;
+  deputyId?: string;
+  deputyName?: string;
   DepartmentId?: string;
   DepartmentName?: string;
   departmentId?: string;
@@ -25,6 +33,11 @@ export type ApplicantOrg = {
   managementName?: string;
   groupId?: string;
   groupName?: string;
+};
+
+export type DeputyRef = {
+  deputyId: string;
+  deputyName: string;
 };
 
 export type MemberIdentity = {
@@ -67,7 +80,12 @@ export const normalizeAdUsername = (
 export const toApplicantOrg = (
   employee: IdpEmployee,
 ): ApplicantOrg | undefined => {
-  const deputyId = firstPresent(employee.DepartmentId, employee.departmentId);
+  const deputyId = firstPresent(
+    employee.VicePresidentId,
+    employee.vicePresidentId,
+    employee.DeputyId,
+    employee.deputyId,
+  );
   if (!deputyId) {
     return undefined;
   }
@@ -75,15 +93,45 @@ export const toApplicantOrg = (
   return {
     deputyId,
     deputyName:
-      firstPresent(employee.DepartmentName, employee.departmentName) || '-',
-    managementId: firstPresent(employee.ManagementId, employee.managementId),
+      firstPresent(
+        employee.VicePresidentName,
+        employee.vicePresidentName,
+        employee.DeputyName,
+        employee.deputyName,
+      ) || '-',
+    managementId: firstPresent(
+      employee.ManagementId,
+      employee.managementId,
+      employee.DepartmentId,
+      employee.departmentId,
+    ),
     managementName: firstPresent(
       employee.ManagementName,
       employee.managementName,
+      employee.DepartmentName,
+      employee.departmentName,
     ),
     groupId: firstPresent(employee.GroupId, employee.groupId),
     groupName: firstPresent(employee.GroupName, employee.groupName),
   };
+};
+
+export const extractDeputies = (employees: IdpEmployee[]): DeputyRef[] => {
+  const deputies = new Map<string, DeputyRef>();
+
+  for (const employee of employees) {
+    const org = toApplicantOrg(employee);
+    if (!org || deputies.has(org.deputyId)) {
+      continue;
+    }
+
+    deputies.set(org.deputyId, {
+      deputyId: org.deputyId,
+      deputyName: org.deputyName,
+    });
+  }
+
+  return Array.from(deputies.values());
 };
 
 export const extractNormalizedUsernames = (
