@@ -36,6 +36,31 @@ describe('extractDeputies', () => {
       { deputyId: 'd-hr', deputyName: 'HR Deputy' },
     ]);
   });
+
+  it('returns only the deputy that matches a management or group filter', () => {
+    expect(
+      extractDeputies(
+        [
+          {
+            VicePresidentId: 'd-it',
+            VicePresidentName: 'IT Deputy',
+            ManagementId: 'mg-infra',
+            ManagementName: 'Infra',
+            GroupId: 'g-net',
+            GroupName: 'Network',
+            ADUserName: 'iranet\\ali',
+          },
+          {
+            VicePresidentId: 'd-hr',
+            VicePresidentName: 'HR Deputy',
+            ManagementId: 'mg-people',
+            ManagementName: 'People',
+            ADUserName: 'iranet\\nima',
+          },
+        ].filter((employee) => employee.ManagementId === 'mg-infra'),
+      ),
+    ).toEqual([{ deputyId: 'd-it', deputyName: 'IT Deputy' }]);
+  });
 });
 
 describe('toApplicantOrg', () => {

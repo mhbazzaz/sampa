@@ -316,7 +316,7 @@ export class AssessmentController {
   @ApiTags('Assessment')
   @ApiOperation({
     summary:
-      'Remained vulnerability report. Unfiltered: totals + every deputy (zero counts when empty). Any filter: also assets. Org is deputy > management > group.',
+      'Remained vulnerability report. Unfiltered: totals + every deputy (zeros when empty). Org filter: only that deputy. Any filter: also assets.',
   })
   @UseGuards(AuthorizationGuard)
   @UseGuards(UserGuard)
