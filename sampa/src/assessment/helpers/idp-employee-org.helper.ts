@@ -27,6 +27,11 @@ export type ApplicantOrg = {
   groupName?: string;
 };
 
+export type DeputyRef = {
+  deputyId: string;
+  deputyName: string;
+};
+
 export type MemberIdentity = {
   id: string;
   username: string | null;
@@ -84,6 +89,24 @@ export const toApplicantOrg = (
     groupId: firstPresent(employee.GroupId, employee.groupId),
     groupName: firstPresent(employee.GroupName, employee.groupName),
   };
+};
+
+export const extractDeputies = (employees: IdpEmployee[]): DeputyRef[] => {
+  const deputies = new Map<string, DeputyRef>();
+
+  for (const employee of employees) {
+    const org = toApplicantOrg(employee);
+    if (!org || deputies.has(org.deputyId)) {
+      continue;
+    }
+
+    deputies.set(org.deputyId, {
+      deputyId: org.deputyId,
+      deputyName: org.deputyName,
+    });
+  }
+
+  return Array.from(deputies.values());
 };
 
 export const extractNormalizedUsernames = (
