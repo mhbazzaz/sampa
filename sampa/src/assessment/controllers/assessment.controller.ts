@@ -316,7 +316,7 @@ export class AssessmentController {
   @ApiTags('Assessment')
   @ApiOperation({
     summary:
-      'Remained vulnerability report. deputies is always an object keyed by every deputy name; each value is an array of classified managements (with nested groups). Deputies with no records get []. Any filter also nests assets under groups.',
+      'Remained vulnerability report. Unfiltered: totals + every deputy (zero counts when empty). Any filter: also assets. Org is deputy > management > group.',
   })
   @UseGuards(AuthorizationGuard)
   @UseGuards(UserGuard)
