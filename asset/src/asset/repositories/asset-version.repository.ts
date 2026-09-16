@@ -6,6 +6,7 @@ import {
   DataSource,
   DeepPartial,
   FindManyOptions,
+  In,
   Repository,
   SelectQueryBuilder,
 } from 'typeorm';
@@ -49,7 +50,6 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
       decodedTags,
       query,
       ids,
-      false,
       lastCreatedAt,
     );
     if (!builder) {
@@ -72,14 +72,46 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
       decodedTags,
       query,
       ids,
-      true,
       lastCreatedAt,
     );
     if (!builder) {
       return [[], 0];
-    } else {
-      return builder.getManyAndCount();
     }
+
+    const [items, count] = await builder.getManyAndCount();
+    return [await this.attachReportRelations(items), count];
+  }
+
+  //------------------------------
+  private async attachReportRelations(
+    items: AssetVersion[],
+  ): Promise<AssetVersion[]> {
+    if (items.length === 0) {
+      return items;
+    }
+
+    const withRelations = await this.assetVersionRepository.find({
+      where: { id: In(items.map((item) => item.id)) },
+      relations: {
+        parents: {
+          parent: { asset: { assetType: true } },
+          child: { asset: { assetType: true } },
+        },
+        children: {
+          parent: { asset: { assetType: true } },
+          child: { asset: { assetType: true } },
+        },
+      },
+    });
+    const byId = new Map(withRelations.map((item) => [item.id, item]));
+
+    for (const item of items) {
+      const related = byId.get(item.id);
+      item.parents = related?.parents ?? [];
+      item.children = related?.children ?? [];
+    }
+
+    return items;
   }
 
   //------------------------------
@@ -125,7 +157,6 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
     decodedTags: string[] | undefined,
     query: FindAllAssetQueryDto,
     ids?: string[],
-    shouldFindRelated?: boolean,
     lastCreatedAt?: string,
   ): Promise<SelectQueryBuilder<AssetVersion> | null> {
     const qb = this.assetVersionRepository.createQueryBuilder('assetVersion');
@@ -137,39 +168,6 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
 
     qb.leftJoinAndSelect('assetVersion.location', 'location');
     qb.leftJoinAndSelect('location.locationType', 'locationType');
-
-    if (shouldFindRelated) {
-      qb.leftJoinAndSelect('assetVersion.parents', 'parents');
-      qb.leftJoinAndSelect('assetVersion.children', 'children');
-
-      qb.leftJoinAndSelect('parents.parent', 'parentsParent');
-      qb.leftJoinAndSelect('parentsParent.asset', 'parentsParentAsset');
-      qb.leftJoinAndSelect(
-        'parentsParentAsset.assetType',
-        'parentsParentAssetAssetType',
-      );
-
-      qb.leftJoinAndSelect('parents.child', 'parentsChild');
-      qb.leftJoinAndSelect('parentsChild.asset', 'parentsChildAsset');
-      qb.leftJoinAndSelect(
-        'parentsChildAsset.assetType',
-        'parentsChildAssetAssetType',
-      );
-
-      qb.leftJoinAndSelect('children.parent', 'childrenParent');
-      qb.leftJoinAndSelect('childrenParent.asset', 'childrenParentAsset');
-      qb.leftJoinAndSelect(
-        'childrenParentAsset.assetType',
-        'childrenParentAssetAssetType',
-      );
-
-      qb.leftJoinAndSelect('children.child', 'childrenChild');
-      qb.leftJoinAndSelect('childrenChild.asset', 'childrenChildAsset');
-      qb.leftJoinAndSelect(
-        'childrenChildAsset.assetType',
-        'childrenChildAssetAssetType',
-      );
-    }
 
     qb.where('assetVersion.archived = false');
 
@@ -189,12 +187,11 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
       qb.andWhere(
         `(
       "assetType"."isShareable" = true 
-      OR "assetVersion"."accountableId" IN (:...accountableIds)
-      OR "assetVersion"."editorId" IN (:...editorIds)
+      OR "assetVersion"."accountableId" IN (:...supervisorScopeIds)
+      OR "assetVersion"."editorId" IN (:...supervisorScopeIds)
     )`,
         {
-          accountableIds: query.supervisorEmployeeIds,
-          editorIds: query.supervisorEmployeeIds,
+          supervisorScopeIds: query.supervisorEmployeeIds,
         },
       );
     } else if (query.assetUserScopeIds && query.assetUserScopeIds.length > 0) {
@@ -228,14 +225,14 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
     }
 
     if (query.editorId) {
-      qb.andWhere('assetVersion.editorId = :editorId', {
-        editorId: query.editorId,
+      qb.andWhere('"assetVersion"."editorId" = :filterEditorId', {
+        filterEditorId: query.editorId,
       });
     }
 
     if (query.accountableId) {
-      qb.andWhere('assetVersion.accountableId = :accountableId', {
-        accountableId: query.accountableId,
+      qb.andWhere('"assetVersion"."accountableId" = :filterAccountableId', {
+        filterAccountableId: query.accountableId,
       });
     }
 
@@ -379,12 +376,11 @@ export class AssetVersionRepository extends AbstractRepository<AssetVersion> {
       qb.andWhere(
         `(
         "assetType"."isShareable" = true
-        OR "assetVersion"."accountableId" IN (:...accountableIds)
-        OR "assetVersion"."editorId" IN (:...editorIds)
+        OR "assetVersion"."accountableId" IN (:...supervisorScopeIds)
+        OR "assetVersion"."editorId" IN (:...supervisorScopeIds)
       )`,
         {
-          accountableIds: query.supervisorEmployeeIds,
-          editorIds: query.supervisorEmployeeIds,
+          supervisorScopeIds: query.supervisorEmployeeIds,
         },
       );
     } else if (query.assetUserScopeIds && query.assetUserScopeIds.length > 0) {

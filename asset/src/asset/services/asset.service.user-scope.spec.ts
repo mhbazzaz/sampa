@@ -197,6 +197,31 @@ describe('AssetService user scope authorization', () => {
         undefined,
       );
     });
+
+    it('filters by UUID accountableId without calling IDP or elasticsearch', async () => {
+      const accountableUuid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+      (service as any).getElasticSearchIds = jest.fn();
+
+      await service.searchUserScope(
+        mockUser,
+        [{ name: AssetRoles.AssetAdministrator }] as Role[],
+        mockQuery,
+        { ...mockBody, accountableId: accountableUuid } as any,
+      );
+
+      expect(axios.post).not.toHaveBeenCalled();
+      expect((service as any).getElasticSearchIds).not.toHaveBeenCalled();
+      expect(
+        assetVersionRepository.findAllPaginationWithFilter,
+      ).toHaveBeenCalledWith(
+        undefined,
+        [],
+        expect.objectContaining({
+          accountableId: accountableUuid,
+        }),
+        undefined,
+      );
+    });
   });
 
   describe('reportUserScope', () => {
@@ -362,6 +387,126 @@ describe('AssetService user scope authorization', () => {
         count: 2,
       });
     });
+
+    it('filters by employee accountableId without querying elasticsearch', async () => {
+      const accountableUuid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+      (axios.post as jest.Mock).mockResolvedValue({
+        data: { id: accountableUuid },
+      });
+      (service as any).getElasticSearchIds = jest.fn();
+
+      const result = await service.reportUserScope(
+        mockUser,
+        [{ name: AssetRoles.AssetAdministrator }] as Role[],
+        mockQuery,
+        { ...mockBody, accountableId: '12345' } as any,
+      );
+
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining('/idp/api/v1/users'),
+        { domain: 'iranet', employeeId: '12345' },
+        expect.any(Object),
+      );
+      expect((service as any).getElasticSearchIds).not.toHaveBeenCalled();
+      expect(
+        assetVersionRepository.findAllPaginationWithFilterForReport,
+      ).toHaveBeenCalledWith(
+        undefined,
+        [],
+        expect.objectContaining({
+          accountableId: accountableUuid,
+        }),
+        undefined,
+      );
+      expect(result).toEqual({
+        data: [{ name: 'Laptop', externalRefId: 'EXT-1' }],
+        count: 1,
+      });
+    });
+
+    it('filters by employee editorId without querying elasticsearch', async () => {
+      const editorUuid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+      (axios.post as jest.Mock).mockResolvedValue({
+        data: { id: editorUuid },
+      });
+      (service as any).getElasticSearchIds = jest.fn();
+
+      await service.reportUserScope(
+        mockUser,
+        [{ name: AssetRoles.AssetAdministrator }] as Role[],
+        mockQuery,
+        { ...mockBody, editorId: '67890' } as any,
+      );
+
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining('/idp/api/v1/users'),
+        { domain: 'iranet', employeeId: '67890' },
+        expect.any(Object),
+      );
+      expect((service as any).getElasticSearchIds).not.toHaveBeenCalled();
+      expect(
+        assetVersionRepository.findAllPaginationWithFilterForReport,
+      ).toHaveBeenCalledWith(
+        undefined,
+        [],
+        expect.objectContaining({
+          editorId: editorUuid,
+        }),
+        undefined,
+      );
+    });
+
+    it('uses a UUID accountableId directly without calling IDP', async () => {
+      const accountableUuid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+      (service as any).getElasticSearchIds = jest.fn();
+
+      await service.reportUserScope(
+        mockUser,
+        [{ name: AssetRoles.AssetAdministrator }] as Role[],
+        mockQuery,
+        { ...mockBody, accountableId: accountableUuid } as any,
+      );
+
+      expect(axios.post).not.toHaveBeenCalled();
+      expect((service as any).getElasticSearchIds).not.toHaveBeenCalled();
+      expect(
+        assetVersionRepository.findAllPaginationWithFilterForReport,
+      ).toHaveBeenCalledWith(
+        undefined,
+        [],
+        expect.objectContaining({
+          accountableId: accountableUuid,
+        }),
+        undefined,
+      );
+    });
+
+    it('keeps supervisor scope together with an editorId filter', async () => {
+      const editorUuid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+      (service as any).buildSupervisorScope = jest
+        .fn()
+        .mockResolvedValue(['emp-1', 'emp-2']);
+      (service as any).buildAssetUserScope = jest.fn();
+
+      await service.reportUserScope(
+        mockUser,
+        [{ name: AssetRoles.AssetSupervisor }] as Role[],
+        mockQuery,
+        { ...mockBody, editorId: editorUuid } as any,
+      );
+
+      expect(
+        assetVersionRepository.findAllPaginationWithFilterForReport,
+      ).toHaveBeenCalledWith(
+        undefined,
+        [],
+        expect.objectContaining({
+          editorId: editorUuid,
+          supervisorEmployeeIds: ['emp-1', 'emp-2'],
+        }),
+        undefined,
+      );
+    });
   });
 
   describe('reportUserScopeFile', () => {
@@ -513,9 +658,9 @@ describe('AssetService user scope authorization', () => {
     });
 
     it('unwraps nested IDP employee payloads', () => {
-      expect(service.unwrapEmployeeList({ data: [{ EmployeeId: '1' }] })).toEqual(
-        [{ EmployeeId: '1' }],
-      );
+      expect(
+        service.unwrapEmployeeList({ data: [{ EmployeeId: '1' }] }),
+      ).toEqual([{ EmployeeId: '1' }]);
       expect(
         service.unwrapEmployeeList({ data: { data: [{ EmployeeId: '1' }] } }),
       ).toEqual([{ EmployeeId: '1' }]);
@@ -543,7 +688,9 @@ describe('AssetService user scope authorization', () => {
           idpUserId: supervisorUserId,
         }),
       ).toBe(supervisorUserId);
-      expect(service.extractEmployeeScopeId({ EmployeeId: '123' })).toBeUndefined();
+      expect(
+        service.extractEmployeeScopeId({ EmployeeId: '123' }),
+      ).toBeUndefined();
     });
 
     it('returns reporting-line and department subordinate user ids', async () => {
