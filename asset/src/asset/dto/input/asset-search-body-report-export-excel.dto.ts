@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Allow, IsNotEmpty, IsOptional, IsUUID } from 'class-validator';
 import { i18nValidationMessage } from 'nestjs-i18n';
 
@@ -21,4 +21,14 @@ export class assetSearchBodyReportExportExcelDto {
   @IsUUID('all', { message: i18nValidationMessage('validation.IsUUID') })
   @IsNotEmpty({ message: i18nValidationMessage('validation.IsNotEmpty') })
   assetTypeId: string;
+
+  @ApiPropertyOptional()
+  @Allow()
+  @IsOptional()
+  accountableId?: string;
+
+  @ApiPropertyOptional()
+  @Allow()
+  @IsOptional()
+  editorId?: string;
 }

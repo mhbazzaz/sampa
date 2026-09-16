@@ -828,7 +828,9 @@ export class AssetService {
       const hasSupervisorRole = userRoles.some(
         (r) => r.name === AssetRoles.AssetSupervisor,
       );
-      const hasUserRole = userRoles.some((r) => r.name === AssetRoles.AssetUser);
+      const hasUserRole = userRoles.some(
+        (r) => r.name === AssetRoles.AssetUser,
+      );
 
       this.logUserScope(traceId, 'find-one-access.start', {
         username: user?.username,
@@ -1342,14 +1344,11 @@ export class AssetService {
       assetCategoryId,
       locationTypeId,
       locationId,
+      editorId: rawEditorId,
+      accountableId: rawAccountableId,
       ...elasticBody
     } = body;
-    delete elasticBody.editorId;
-    delete elasticBody.editorUnitId;
-    delete elasticBody.accountableId;
-    delete elasticBody.accountableUnitId;
-
-    let { editorId, accountableId } = body;
+    this.stripNonElasticSearchFields(elasticBody);
 
     const IDP_SERVICE_INTERNAL_TOKEN = await Vault.instance.get(
       'IDP_SERVICE_INTERNAL_TOKEN',
@@ -1357,39 +1356,19 @@ export class AssetService {
     );
     const IDP_SERVICE_URL = await Vault.instance.get('IDP_SERVICE_URL');
 
+    let accountableId: string | undefined;
+    let editorId: string | undefined;
     try {
-      if (accountableId) {
-        const { data: accountableResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: accountableId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(accountableResponse.data);
-        accountableId = accountableResponse.data.id;
-      }
-      if (editorId) {
-        const { data: editorResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: editorId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(editorResponse.data);
-        editorId = editorResponse.data.id;
-      }
+      accountableId = await this.resolvePersonFilterId(
+        rawAccountableId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
+      editorId = await this.resolvePersonFilterId(
+        rawEditorId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
     } catch (err) {
       throw new InternalServerErrorException(err.message);
     }
@@ -1436,9 +1415,8 @@ export class AssetService {
 
       const queryOptions: FindAllAssetQueryDto = {
         ...query,
-        accountableId:
-          typeof accountableId === 'string' ? accountableId : undefined,
-        editorId: typeof editorId === 'string' ? editorId : undefined,
+        accountableId,
+        editorId,
         assetCategoryId:
           typeof assetCategoryId === 'string' ? assetCategoryId : undefined,
         locationTypeId:
@@ -1578,14 +1556,14 @@ export class AssetService {
     data.accountableGroup = accountable?.GroupName || '';
     data.accountableName =
       (accountable?.FirstName || '') + ' ' + (accountable?.LastName || '');
-    data.accountableId = accountable?.ADUserName.split('\\')[1];
+    data.accountableId = accountable?.ADUserName?.split('\\')[1];
 
     data.responsibleDeputy = responsible?.VicePresidentName || '';
     data.responsibleManagement = responsible?.ManagementName || '';
     data.responsibleGroup = responsible?.GroupName || '';
     data.responsibleName =
       (responsible?.FirstName || '') + ' ' + (responsible?.LastName || '');
-    data.responsibleId = responsible?.ADUserName.split('\\')[1];
+    data.responsibleId = responsible?.ADUserName?.split('\\')[1];
 
     this.flattenAssetContent(content, data);
 
@@ -1836,7 +1814,9 @@ export class AssetService {
     values: Record<string, unknown>,
   ) {
     keys.forEach((key, index) => {
-      const cellText = String(this.coerceExcelCellValue(key, values[key]) ?? '');
+      const cellText = String(
+        this.coerceExcelCellValue(key, values[key]) ?? '',
+      );
       maxWidths[index] = Math.min(
         48,
         Math.max(maxWidths[index] || 12, cellText.length + 2),
@@ -1859,9 +1839,11 @@ export class AssetService {
       return;
     }
 
-    worksheet.columns.forEach((column: Partial<ExcelJS.Column>, index: number) => {
-      column.width = maxWidths[index] || 12;
-    });
+    worksheet.columns.forEach(
+      (column: Partial<ExcelJS.Column>, index: number) => {
+        column.width = maxWidths[index] || 12;
+      },
+    );
 
     const lastColumn = worksheet.getColumn(keys.length);
     const lastRow = Math.max(worksheet.rowCount, 1);
@@ -2008,15 +1990,14 @@ export class AssetService {
       locationId,
       externalRefId,
       name,
+      editorId: rawEditorId,
+      accountableId: rawAccountableId,
+      assetTypeVersionId: rawAssetTypeVersionId,
       ...elasticBody
     } = body;
-    delete elasticBody.editorId;
-    delete elasticBody.editorUnitId;
-    delete elasticBody.accountableId;
-    delete elasticBody.accountableUnitId;
-    delete elasticBody.assetTypeVersionId;
+    this.stripNonElasticSearchFields(elasticBody);
 
-    let { editorId, accountableId, assetTypeVersionId } = body;
+    let assetTypeVersionId = rawAssetTypeVersionId;
 
     const IDP_SERVICE_INTERNAL_TOKEN = await Vault.instance.get(
       'IDP_SERVICE_INTERNAL_TOKEN',
@@ -2055,39 +2036,19 @@ export class AssetService {
 
     let version = 1;
 
+    let accountableId: string | undefined;
+    let editorId: string | undefined;
     try {
-      if (accountableId) {
-        const { data: accountableResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: accountableId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(accountableResponse.data);
-        accountableId = accountableResponse.data.id;
-      }
-      if (editorId) {
-        const { data: editorResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: editorId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(editorResponse.data);
-        editorId = editorResponse.data.id;
-      }
+      accountableId = await this.resolvePersonFilterId(
+        rawAccountableId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
+      editorId = await this.resolvePersonFilterId(
+        rawEditorId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
     } catch (err) {
       throw new InternalServerErrorException(err.message);
     }
@@ -2202,9 +2163,8 @@ export class AssetService {
 
       const queryOptions: FindAllAssetQueryDto = {
         name: typeof name === 'string' ? name : undefined,
-        accountableId:
-          typeof accountableId === 'string' ? accountableId : undefined,
-        editorId: typeof editorId === 'string' ? editorId : undefined,
+        accountableId,
+        editorId,
         externalRefId:
           typeof externalRefId === 'string' ? externalRefId : undefined,
         locationTypeId:
@@ -2375,7 +2335,7 @@ export class AssetService {
       name,
     } = body;
 
-    let { editorId, accountableId } = body;
+    let { editorId: rawEditorId, accountableId: rawAccountableId } = body;
 
     const IDP_SERVICE_INTERNAL_TOKEN = await Vault.instance.get(
       'IDP_SERVICE_INTERNAL_TOKEN',
@@ -2383,39 +2343,19 @@ export class AssetService {
     );
     const IDP_SERVICE_URL = await Vault.instance.get('IDP_SERVICE_URL');
 
+    let accountableId: string | undefined;
+    let editorId: string | undefined;
     try {
-      if (accountableId) {
-        const { data: accountableResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: accountableId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(accountableResponse.data);
-        accountableId = accountableResponse.data.id;
-      }
-      if (editorId) {
-        const { data: editorResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: editorId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(editorResponse.data);
-        editorId = editorResponse.data.id;
-      }
+      accountableId = await this.resolvePersonFilterId(
+        rawAccountableId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
+      editorId = await this.resolvePersonFilterId(
+        rawEditorId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
     } catch (err) {
       throw new InternalServerErrorException(err.message);
     }
@@ -2430,9 +2370,8 @@ export class AssetService {
 
     const queryOptions: FindAllAssetQueryDto = {
       name: typeof name === 'string' ? name : undefined,
-      accountableId:
-        typeof accountableId === 'string' ? accountableId : undefined,
-      editorId: typeof editorId === 'string' ? editorId : undefined,
+      accountableId,
+      editorId,
       externalRefId:
         typeof externalRefId === 'string' ? externalRefId : undefined,
       locationTypeId:
@@ -2606,7 +2545,7 @@ export class AssetService {
       'reportUserScope',
     );
 
-    const elasticQuery: Record<string, any>[] = [];
+    const elasticQuery: Record<string, any>[] = [{ term: { archived: false } }];
     const {
       tags,
       filters,
@@ -2617,14 +2556,11 @@ export class AssetService {
       locationId,
       externalRefId,
       name,
+      editorId: rawEditorId,
+      accountableId: rawAccountableId,
       ...elasticBody
     } = body;
-    delete elasticBody.editorId;
-    delete elasticBody.editorUnitId;
-    delete elasticBody.accountableId;
-    delete elasticBody.accountableUnitId;
-
-    let { editorId, accountableId } = body;
+    this.stripNonElasticSearchFields(elasticBody);
 
     const IDP_SERVICE_INTERNAL_TOKEN = await Vault.instance.get(
       'IDP_SERVICE_INTERNAL_TOKEN',
@@ -2632,39 +2568,19 @@ export class AssetService {
     );
     const IDP_SERVICE_URL = await Vault.instance.get('IDP_SERVICE_URL');
 
+    let accountableId: string | undefined;
+    let editorId: string | undefined;
     try {
-      if (accountableId) {
-        const { data: accountableResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: accountableId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(accountableResponse.data);
-        accountableId = accountableResponse.data.id;
-      }
-      if (editorId) {
-        const { data: editorResponse } = await axios.post(
-          `${IDP_SERVICE_URL}/idp/api/v1/users`,
-          {
-            domain: 'iranet',
-            employeeId: editorId,
-          },
-          {
-            headers: {
-              'x-internal-communication-token': IDP_SERVICE_INTERNAL_TOKEN,
-            },
-          },
-        );
-        await this.usersRepository.save(editorResponse.data);
-        editorId = editorResponse.data.id;
-      }
+      accountableId = await this.resolvePersonFilterId(
+        rawAccountableId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
+      editorId = await this.resolvePersonFilterId(
+        rawEditorId,
+        IDP_SERVICE_URL,
+        IDP_SERVICE_INTERNAL_TOKEN,
+      );
     } catch (err) {
       throw new InternalServerErrorException(err.message);
     }
@@ -2692,11 +2608,11 @@ export class AssetService {
 
     const users: any = {};
     while (true) {
-      if (elasticQuery.length > 0) {
+      if (elasticQuery.length !== 1 && typeof assetTypeVersionId === 'string') {
         ids = [];
 
         await this.getElasticSearchIds(
-          [...elasticQuery, { term: { archived: false } }],
+          elasticQuery,
           elasticsearchPage,
           elasticsearchSize,
           ids,
@@ -2715,9 +2631,8 @@ export class AssetService {
       const queryOptions: FindAllAssetQueryDto = {
         ...query,
         name: typeof name === 'string' ? name : undefined,
-        accountableId:
-          typeof accountableId === 'string' ? accountableId : undefined,
-        editorId: typeof editorId === 'string' ? editorId : undefined,
+        accountableId,
+        editorId,
         externalRefId:
           typeof externalRefId === 'string' ? externalRefId : undefined,
         assetCategoryId:
@@ -3122,6 +3037,99 @@ export class AssetService {
   }
 
   //------------------------------
+  private static readonly NON_ELASTIC_SEARCH_KEYS = new Set([
+    'tags',
+    'filters',
+    'assetTypeId',
+    'assetTypeVersionId',
+    'assetCategoryId',
+    'locationTypeId',
+    'locationId',
+    'externalRefId',
+    'name',
+    'editorId',
+    'editorUnitId',
+    'accountableId',
+    'accountableUnitId',
+    'accountableDeputyId',
+    'accountableDeputyName',
+    'accountableManagementId',
+    'accountableManagementName',
+    'accountableGroupId',
+    'accountableGroupName',
+    'editorDeputyId',
+    'editorDeputyName',
+    'editorManagementId',
+    'editorManagementName',
+    'editorGroupId',
+    'editorGroupName',
+    'accountable',
+    'editor',
+    'responsible',
+    'responsibleId',
+    'skip',
+    'take',
+    'lastCreatedAt',
+    'status',
+    'archived',
+  ]);
+
+  //------------------------------
+  private stripNonElasticSearchFields(elasticBody: Record<string, unknown>) {
+    for (const key of Object.keys(elasticBody)) {
+      if (
+        AssetService.NON_ELASTIC_SEARCH_KEYS.has(key) ||
+        key.startsWith('accountable') ||
+        key.startsWith('editor') ||
+        key.startsWith('responsible')
+      ) {
+        delete elasticBody[key];
+      }
+    }
+  }
+
+  //------------------------------
+  private async resolvePersonFilterId(
+    rawId: unknown,
+    idpServiceUrl: string,
+    idpServiceInternalToken: string,
+  ): Promise<string | undefined> {
+    if (rawId === null || rawId === undefined || rawId === '') {
+      return undefined;
+    }
+
+    const value = Array.isArray(rawId) ? rawId[0] : rawId;
+    const normalized = this.normalizeHrmsId(value);
+    if (!normalized) {
+      return undefined;
+    }
+
+    if (this.isUuid(normalized)) {
+      return normalized;
+    }
+
+    const { data } = await axios.post(
+      `${idpServiceUrl}/idp/api/v1/users`,
+      {
+        domain: 'iranet',
+        employeeId: normalized,
+      },
+      {
+        headers: {
+          'x-internal-communication-token': idpServiceInternalToken,
+        },
+      },
+    );
+    const user = data?.data ?? data;
+    if (user) {
+      await this.usersRepository.save(user);
+    }
+
+    const resolved = this.normalizeHrmsId(user?.id);
+    return resolved && this.isUuid(resolved) ? resolved : undefined;
+  }
+
+  //------------------------------
   unwrapEmployeeList(payload: unknown): any[] {
     if (Array.isArray(payload)) {
       return payload;
@@ -3403,11 +3411,7 @@ export class AssetService {
       );
     }
 
-    const managedUsers = this.getAllManagedUsers(
-      userId,
-      allUsers,
-      logTraceId,
-    );
+    const managedUsers = this.getAllManagedUsers(userId, allUsers, logTraceId);
     this.logUserScope(logTraceId, 'subordinates.reporting-line', {
       managerEmployeeId: userId,
       inputUserCount: allUsers.length,
@@ -3875,11 +3879,7 @@ export class AssetService {
   }
 
   //------------------------------
-  getAllManagedUsers(
-    userId: string,
-    allUsers: any[],
-    traceId?: string,
-  ): any[] {
+  getAllManagedUsers(userId: string, allUsers: any[], traceId?: string): any[] {
     const logTraceId = traceId || this.createUserScopeTraceId();
     const normalizedUserId = this.normalizeHrmsId(userId);
     if (
