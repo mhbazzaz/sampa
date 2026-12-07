@@ -35,18 +35,24 @@ export function useApi<T, P>({
     error: null,
   });
   const [params, setParams] = useState<P>(initialParams);
+  const paramsRef = useRef(initialParams);
+  const requestId = useRef(0);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
 
   const refetch = useCallback(
     async (overrideParams?: P) => {
-      const p = overrideParams ?? params;
+      const p = overrideParams ?? paramsRef.current;
+      const id = ++requestId.current;
+      paramsRef.current = p;
       setParams(p);
       setState((prev) => ({ ...prev, loading: true, error: null }));
       try {
         const result = await fetcherRef.current(p);
+        if (id !== requestId.current) return;
         setState({ data: result, loading: false, error: null });
       } catch (e) {
+        if (id !== requestId.current) return;
         setState((prev) => ({
           ...prev,
           loading: false,
@@ -54,7 +60,7 @@ export function useApi<T, P>({
         }));
       }
     },
-    [params],
+    [],
   );
 
   // Run immediately on mount only

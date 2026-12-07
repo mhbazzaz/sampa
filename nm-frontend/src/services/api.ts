@@ -76,6 +76,19 @@ class ApiClient {
     return res.data.data;
   }
 
+  async updateEventType(
+    id: string,
+    dataSchema: string,
+    expectedVersion: number,
+  ): Promise<EventType> {
+    const res = await this.client.patch(`/admin/event-type/${id}`, {
+      dataSchema,
+      expectedVersion,
+    });
+    const payload = res.data.data;
+    return Array.isArray(payload) ? payload[0] : payload;
+  }
+
   // ── Event Categories ──────────────────────────────────────────────────────
 
   async getEventCategories(params?: {

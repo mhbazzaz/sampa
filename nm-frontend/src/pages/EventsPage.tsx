@@ -54,51 +54,25 @@ export function EventsPage() {
     () => ({
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
+      search: search.trim() || undefined,
+      status: statusFilter === "ALL" ? undefined : statusFilter,
       scope: scopeFilter === "ALL" ? undefined : scopeFilter,
     }),
-    [page, scopeFilter],
+    [page, scopeFilter, search, statusFilter],
   );
 
   const eventsApi = useApi({
     fetcher: (params: EventQuery) => api.getEvents(params),
     initialParams: queryParams,
+    immediate: false,
   });
 
-  // Re-fetch whenever server-side params change
+  const { refetch } = eventsApi;
   useEffect(() => {
-    eventsApi.refetch(queryParams);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, scopeFilter]);
+    void refetch(queryParams);
+  }, [queryParams, refetch]);
 
-  // Client-side filter: status + search text
-  const filteredEvents = useMemo(() => {
-    let rows = eventsApi.data?.data ?? [];
-
-    if (statusFilter !== "ALL") {
-      rows = rows.filter((e) => e.status === statusFilter);
-    }
-
-    if (search.trim()) {
-      const q = search.toLowerCase();
-
-      rows = rows.filter((e) => {
-        const payload = parseEventPayload(e.data);
-        const to = payload?.Email?.To?.join(" ") ?? "";
-        const reqNum = payload?.Template_Data?.RequestNumber ?? "";
-        const applicant = payload?.Template_Data?.ApplicantName ?? "";
-
-        return (
-          e.sourceId.toLowerCase().includes(q) ||
-          (e.identifier ?? "").toLowerCase().includes(q) ||
-          to.toLowerCase().includes(q) ||
-          reqNum.toLowerCase().includes(q) ||
-          applicant.toLowerCase().includes(q)
-        );
-      });
-    }
-
-    return rows;
-  }, [eventsApi.data, statusFilter, search]);
+  const events = eventsApi.data?.data ?? [];
 
   const handleSearch = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
@@ -264,6 +238,7 @@ export function EventsPage() {
 
                 <input
                   type="text"
+                  maxLength={255}
                   value={search}
                   onChange={handleSearch}
                   placeholder="Search by request number, email, source ID..."
@@ -282,7 +257,10 @@ export function EventsPage() {
 
                 {search && (
                   <button
-                    onClick={() => setSearch("")}
+                    onClick={() => {
+                      setSearch("");
+                      setPage(1);
+                    }}
                     className="
                       absolute right-3 top-1/2
                       -translate-y-1/2
@@ -404,7 +382,7 @@ export function EventsPage() {
                 onRetry={() => eventsApi.refetch(queryParams)}
               />
             </div>
-          ) : filteredEvents.length === 0 ? (
+          ) : events.length === 0 ? (
             <div
               className="
               flex flex-col items-center
@@ -478,7 +456,7 @@ export function EventsPage() {
                   px-2.5 py-1 rounded-lg
                 "
                 >
-                  {filteredEvents.length} results
+                  {totalCount.toLocaleString()} results
                 </span>
               </div>
 
@@ -567,10 +545,13 @@ export function EventsPage() {
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
-                    {filteredEvents.map((event: Event) => {
+                    {events.map((event: Event) => {
                       const payload = parseEventPayload(event.data);
 
-                      const to = payload?.Email?.To?.join(", ") ?? "—";
+                      const recipients = payload?.Email?.To;
+                      const to = Array.isArray(recipients)
+                        ? recipients.join(", ")
+                        : recipients ?? "—";
 
                       const reqNum =
                         payload?.Template_Data?.RequestNumber ?? "—";
@@ -722,7 +703,7 @@ export function EventsPage() {
                 <Pagination
                   page={page}
                   pageSize={PAGE_SIZE}
-                  total={eventsApi.data?.count ?? filteredEvents.length}
+                  total={totalCount}
                   onPageChange={setPage}
                 />
               </div>

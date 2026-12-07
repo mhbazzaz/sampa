@@ -6,6 +6,7 @@ import {
   Eye,
   FileText,
   Mail,
+  Pencil,
   Search,
   Tag,
   X,
@@ -13,12 +14,14 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { Card } from "@/components/Card";
+import { EventTypeTemplateEditor } from "@/components/EventTypeTemplateEditor";
 import { ErrorState } from "@/components/ErrorState";
 import { Spinner } from "@/components/Spinner";
 import { api } from "@/services/api";
 import type { EventType } from "@/types";
 import {
   extractSubjectDefault,
+  extractTemplateField,
   extractTemplateDataFields,
   providerLabel,
 } from "@/utils/format";
@@ -28,6 +31,7 @@ export function EventTypesPage() {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [editingType, setEditingType] = useState<EventType | null>(null);
   const [selectedType, setSelectedType] = useState<EventType | null>(null);
 
   useEffect(() => {
@@ -417,23 +421,35 @@ export function EventTypesPage() {
                         {providerLabel(type.providerKey)}
                       </span>
 
-                      <button
-                        onClick={() => setSelectedType(type)}
-                        className="
-                          inline-flex items-center gap-2
-                          px-3.5 py-2 rounded-lg
-                          text-[11px] font-semibold
-                          text-white bg-emerald-700
-                          hover:bg-emerald-800
-                          shadow-sm hover:shadow
-                          transition-all duration-200
-                          active:scale-[0.98]
-                        "
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        Preview
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {extractTemplateField(type.dataSchema) !== null && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingType(type)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                        )}
+                        <button
+                          onClick={() => setSelectedType(type)}
+                          className="
+                            inline-flex items-center gap-2
+                            px-3.5 py-2 rounded-lg
+                            text-[11px] font-semibold
+                            text-white bg-emerald-700
+                            hover:bg-emerald-800
+                            shadow-sm hover:shadow
+                            transition-all duration-200
+                            active:scale-[0.98]
+                          "
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Preview
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -471,6 +487,22 @@ export function EventTypesPage() {
           </div>
         )}
       </div>
+
+      {editingType && (
+        <EventTypeTemplateEditor
+          key={editingType.id}
+          eventType={editingType}
+          onClose={() => setEditingType(null)}
+          onSave={(updated) => {
+            setEventTypes((types) =>
+              types.map((type) =>
+                type.id === updated.id ? { ...type, ...updated } : type,
+              ),
+            );
+            setEditingType(null);
+          }}
+        />
+      )}
 
       {/* Preview Modal */}
       {selectedType && (
@@ -705,25 +737,10 @@ export function EventTypesPage() {
                   "
                   >
                     <iframe
-                      srcDoc={(() => {
-                        try {
-                          const schema = JSON.parse(selectedType.dataSchema);
-
-                          const template =
-                            schema?.properties?.Email?.properties?.Template
-                              ?.default;
-
-                          return (
-                            template ??
-                            '<p style="padding:24px;color:#9ca3af;font-family:sans-serif;font-size:14px;">No template defined</p>'
-                          );
-                        } catch {
-                          return '<p style="padding:24px;color:#9ca3af;font-family:sans-serif;font-size:14px;">Unable to parse schema</p>';
-                        }
-                      })()}
+                      srcDoc={extractTemplateField(selectedType.dataSchema) ?? "No template defined"}
                       className="w-full h-[480px] border-0 bg-white"
                       title={`Preview: ${selectedType.name}`}
-                      sandbox="allow-same-origin"
+                      sandbox=""
                     />
                   </div>
                 </div>

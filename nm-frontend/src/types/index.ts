@@ -44,6 +44,7 @@ export interface EventExecutionHistory {
 
 export interface EventType {
   id: string;
+  _v: number;
   code: string;
   name: string;
   nameFa: string;
@@ -111,6 +112,8 @@ export interface EventPayload {
 // ── Query DTOs ───────────────────────────────────────────────────────────────
 
 export interface EventQuery {
+  search?: string;
+  status?: EventStatus;
   skip?: number;
   take?: number;
   sourceId?: string;
