@@ -1,0 +1,3 @@
+[
+  {"id":"3fdedee4-3754-4738-b5d0-2778d9274b79","createdAt":"2026-11-16 10:56:52.64556+00","updatedAt":"2026-11-16 10:56:52.64556+00","deletedAt":null,"_v":1,"name":"EMAIL","nameFa":"ایمیل","description":"ایمیل"},
+  {"id":"0a5b0c22-406d-4af1-98d2-71ec369c0f7c","createdAt":"2026-11-16 10:56:52.65881+00","updatedAt":"2026-11-16 10:56:52.65881+00","deletedAt":null,"_v":1,"name":"SMS","nameFa":"پیامک","description":"پیامک"}]

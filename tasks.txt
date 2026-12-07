@@ -1,0 +1,20 @@
+sampa : 
+
+Assessment Workload Report
+سرپرستها و ناظرها امکان گزارش گیری از افرادی که در زیرمجموعه خود در حال ارزیابی هستند را داشته باشند. این گزارش بازه تاریخی فعالیت هر شخص را بر روی هر لایه از درخواست مشخص می کند.
+
+
+
+Showing Request/Layer Person in Admin Panel
+As an Admin, Request Number or Asset Name should be taken to show the status of its Request(s) and respecting layers. For each layer the role who should take an action should be presented.
+This is provided for support purpose.
+Lets Have discussion.
+
+
+
+Setting Access Level for Reports
+Reports should be restricted based on accessible assets for each organizational level. Besides those people who are in team of given Assessment Request (both applicant-side and security-side) can have access for reports of request's asset.
+
+
+
+

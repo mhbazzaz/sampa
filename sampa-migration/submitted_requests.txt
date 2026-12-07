@@ -1,0 +1,21 @@
+============================================================
+Timestamp: 2026-12-05T12:39:25.998Z
+Run: 30829325-6dd8-4bbc-82a6-c248519c9c16
+Chunk: -
+Row: 3232
+Name: NA-31
+Legacy ID: 31
+Status: SKIPPED_DUPLICATE_IN_EXCEL
+
+Payload:
+{
+  "nameFa": "تصديق هويت كاربران",
+  "keptLegacyId": "1",
+  "skippedLegacyId": "31",
+  "keptRow": 3231
+}
+
+
+
+============================================================
+

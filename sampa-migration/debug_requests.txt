@@ -1,0 +1,83 @@
+[DEBUG 2026-12-05T12:38:01.287Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] API URL sanity check :: {
+  "BASE_URL": "https://sampa-api-development.secuscope.iranet.net",
+  "TESTCASE_ITEM": "/sampa/api/v1/admin/test-case/item",
+  "TESTCASE_ITEM_DM": "/sampa/api/v1/admin/test-case/item/data-migration",
+  "TESTCASE_GROUP_DM": "/sampa/api/v1/admin/test-case/group/data-migration",
+  "ASSESSMENT_TYPE": "/sampa/api/v1/admin/assessment-type",
+  "ENVIRONMENT": "/sampa/api/v1/admin/environment",
+  "ASSET_TYPE": "/sampa/api/v1/admin/asset-type",
+  "fullItemDMUrl": "https://sampa-api-development.secuscope.iranet.net/sampa/api/v1/admin/test-case/item/data-migration",
+  "fullGroupDMUrl": "https://sampa-api-development.secuscope.iranet.net/sampa/api/v1/admin/test-case/group/data-migration"
+}
+[DEBUG 2026-12-05T12:38:01.287Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] Starting testcase-item migration :: {
+  "EXCEL_FILE": "./test2.xlsx",
+  "SHEET_ITEM": "Testcase_Item",
+  "SHEET_REMEDIATE": "Testcase_Remediate",
+  "OUTPUT_COLUMN": "ResolvedLegacyId"
+}
+[DEBUG 2026-12-05T12:38:01.291Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] API URL sanity check :: {
+  "BASE_URL": "https://sampa-api-development.secuscope.iranet.net",
+  "TESTCASE_ITEM": "/sampa/api/v1/admin/test-case/item",
+  "TESTCASE_ITEM_DM": "/sampa/api/v1/admin/test-case/item/data-migration",
+  "TESTCASE_GROUP_DM": "/sampa/api/v1/admin/test-case/group/data-migration",
+  "ASSESSMENT_TYPE": "/sampa/api/v1/admin/assessment-type",
+  "ENVIRONMENT": "/sampa/api/v1/admin/environment",
+  "ASSET_TYPE": "/sampa/api/v1/admin/asset-type",
+  "fullItemDMUrl": "https://sampa-api-development.secuscope.iranet.net/sampa/api/v1/admin/test-case/item/data-migration",
+  "fullGroupDMUrl": "https://sampa-api-development.secuscope.iranet.net/sampa/api/v1/admin/test-case/group/data-migration"
+}
+[DEBUG 2026-12-05T12:38:01.291Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] Starting testcase-item migration :: {
+  "EXCEL_FILE": "./test2.xlsx",
+  "SHEET_ITEM": "Testcase_Item",
+  "SHEET_REMEDIATE": "Testcase_Remediate",
+  "OUTPUT_COLUMN": "ResolvedLegacyId"
+}
+[DEBUG 2026-12-05T12:39:25.971Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] Worksheet loaded :: {
+  "sheetName": "Testcase_Item",
+  "rowCount": 3809,
+  "columnCount": 18
+}
+[DEBUG 2026-12-05T12:39:25.971Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] Header resolved :: {
+  "matched": [
+    "tcId",
+    "testCaseId",
+    "name",
+    "nameFa",
+    "testcaseGroupId",
+    "Layer",
+    "isEnabled",
+    "isOptional",
+    "isMultiValue",
+    "assetTestcase",
+    "testcaseEnvironment"
+  ],
+  "missing": [],
+  "rawHeaders": {
+    "1": "testcaseGroupId",
+    "2": "tcId",
+    "3": "testCaseId",
+    "4": "name",
+    "5": "nameFa",
+    "6": "Layer",
+    "7": "isEnabled",
+    "8": "isOptional",
+    "9": "isMultiValue",
+    "10": "assetTestcase",
+    "11": "testcaseEnvironment",
+    "12": "ResolvedLegacyId",
+    "13": "ResolvedLegacyId",
+    "14": "ResolvedLegacyId",
+    "15": "ResolvedLegacyId",
+    "16": "ResolvedLegacyId",
+    "17": "ResolvedLegacyId",
+    "18": "ResolvedLegacyId"
+  }
+}
+[DEBUG 2026-12-05T12:39:25.993Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] Data rows collected :: {
+  "totalRows": 3808
+}
+[DEBUG 2026-12-05T12:39:25.997Z] [run=30829325-6dd8-4bbc-82a6-c248519c9c16] Row 3232 → duplicate nameFa in Excel, HIGHER tcId, skipping :: {
+  "nameFa": "تصديق هويت كاربران",
+  "keptLegacyId": "1",
+  "skippedLegacyId": "31"
+}

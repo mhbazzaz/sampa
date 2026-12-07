@@ -1,0 +1,6 @@
+export enum EventStatusEnum {
+  SCHEDULED = 'SCHEDULED',
+  PROCESSING = 'PROCESSING',
+  PROCESSED = 'PROCESSED',
+  DEAD = 'DEAD',
+}
