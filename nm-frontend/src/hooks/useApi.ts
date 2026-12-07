@@ -35,38 +35,40 @@ export function useApi<T, P>({
     error: null,
   });
   const [params, setParams] = useState<P>(initialParams);
+  const paramsRef = useRef(initialParams);
+  const requestId = useRef(0);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
 
-  const refetch = useCallback(
-    async (overrideParams?: P) => {
-      const p = overrideParams ?? params;
-      setParams(p);
-      setState((prev) => ({ ...prev, loading: true, error: null }));
-      try {
-        const result = await fetcherRef.current(p);
-        setState({ data: result, loading: false, error: null });
-      } catch (e) {
-        setState((prev) => ({
-          ...prev,
-          loading: false,
-          error: e instanceof Error ? e.message : 'Unknown error',
-        }));
-      }
-    },
-    [params],
-  );
+  const refetch = useCallback(async (overrideParams?: P) => {
+    const p = overrideParams ?? paramsRef.current;
+    const id = ++requestId.current;
+    paramsRef.current = p;
+    setParams(p);
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const result = await fetcherRef.current(p);
+      if (id !== requestId.current) return;
+      setState({ data: result, loading: false, error: null });
+    } catch (e) {
+      if (id !== requestId.current) return;
+      setState((prev) => ({
+        ...prev,
+        loading: false,
+        error: e instanceof Error ? e.message : 'Unknown error',
+      }));
+    }
+  }, []);
 
-  // Run immediately on mount only
-  const refetchRef = useRef(refetch);
-  refetchRef.current = refetch;
+  const initialOptions = useRef({ immediate, initialParams });
 
   useEffect(() => {
-    if (immediate) {
-      refetchRef.current(initialParams);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const { immediate, initialParams } = initialOptions.current;
+    if (immediate) void refetch(initialParams);
+    return () => {
+      requestId.current++;
+    };
+  }, [refetch]);
 
   return { ...state, refetch, params };
 }

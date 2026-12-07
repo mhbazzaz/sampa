@@ -1,6 +1,6 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Allow, ValidateIf } from 'class-validator';
+import { Allow, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
 import { ProviderTypeEnum } from 'src/common/enums/provider-type.enum';
 import { ScheduleCronType } from 'src/common/enums/schedule-cron-type.enum';
 import { CreateEventTypeDto } from './create-event-type.dto';
@@ -53,6 +53,12 @@ export class UpdateEventTypeDto extends PartialType(CreateEventTypeDto) {
   @ApiPropertyOptional()
   @ValidateIf((_, value) => value !== undefined || value === null)
   eventCategoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedVersion?: number;
 
   @Allow()
   id?: string;

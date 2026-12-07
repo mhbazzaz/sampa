@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import * as Handlebars from 'handlebars';
 import { ValidationService } from 'src/common/validations/schema-validation.service';
 import { I18nService } from 'nestjs-i18n';
 import { EventRepository } from 'src/event/event.repository';
@@ -21,17 +22,33 @@ export class EventTypeService {
 
   //------------------------------
   private async validateDataSchema(dataSchema: string): Promise<void> {
-    try {
-      const parsedSchema = JSON.parse(dataSchema);
-      await this.validationService.validateSchema(parsedSchema);
-    } catch (error) {
-      if (error instanceof BadRequestException) {
-        throw error;
-      }
+    let schema: Record<string, any>;
 
+    try {
+      schema = JSON.parse(dataSchema);
+    } catch {
       throw new BadRequestException(
         this.i18nService.t('messages.ERROR_INVALID_JSON_SCHEMA'),
       );
+    }
+
+    await this.validationService.validateSchema(schema);
+
+    const templateSchema = schema?.properties?.Email?.properties?.Template;
+    const template = templateSchema?.const ?? templateSchema?.default;
+    if (template === undefined) return;
+
+    if (typeof template !== 'string' || !template.trim()) {
+      throw new BadRequestException(
+        'Email template HTML must be a non-empty string.',
+      );
+    }
+
+    try {
+      Handlebars.parse(template);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new BadRequestException(`Invalid email template: ${message}`);
     }
   }
 
@@ -56,11 +73,18 @@ export class EventTypeService {
 
   //------------------------------
   async update(where: FindOptionsWhere<EventType>, body: UpdateEventTypeDto) {
-    // if (body.dataSchema !== undefined) {
-    //   await this.validateDataSchema(body.dataSchema);
-    // }
+    const { expectedVersion, ...changes } = body;
+    if (changes.dataSchema !== undefined) {
+      await this.validateDataSchema(changes.dataSchema);
+    }
 
-    return this.eventTypeRepository.update(where, body);
+    return expectedVersion === undefined
+      ? this.eventTypeRepository.update(where, changes)
+      : this.eventTypeRepository.updateAtVersion(
+          where,
+          changes,
+          expectedVersion,
+        );
   }
 
   //------------------------------

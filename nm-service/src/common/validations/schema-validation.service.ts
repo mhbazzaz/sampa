@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import Ajv, { JSONSchemaType, ValidateFunction } from 'ajv';
+import Ajv, { JSONSchemaType } from 'ajv';
 import addErrors from 'ajv-errors';
 import ajvFormats from 'ajv-formats';
 
@@ -37,21 +37,20 @@ export class ValidationService {
   }
 
   //------------------------------
-  async validateSchema(
-    schema: object & { $id?: string; $schema?: string },
-  ): Promise<void | Error> {
-    let validate: ValidateFunction;
-    delete schema.$id;
-    delete schema.$schema;
-
-    try {
-      validate = this.ajv.compile(schema);
-    } catch (error: any) {
-      throw new BadRequestException([error.message]);
+  async validateSchema(schema: unknown): Promise<void> {
+    if (
+      typeof schema !== 'boolean' &&
+      (schema === null || typeof schema !== 'object' || Array.isArray(schema))
+    ) {
+      throw new BadRequestException('Expected a valid JSON schema.');
     }
 
-    if (!validate({})) {
-      throw new BadRequestException(validate.errors);
+    try {
+      this.ajv.compile(schema);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 }

@@ -24,6 +24,7 @@ import {
   ScheduleDto,
 } from './dto/request/create-event.dto';
 import { FindAllAccessibleEventQueryDto } from './dto/request/find-all-event-dashboard.dto';
+import { FindAllExecutionHistoryQueryDto } from './dto/request/find-all-event-execution-history-query.dto';
 import { UpdateEventDto } from './dto/request/update-event.dto';
 import { EventExecutionHistory } from './entities/event-execution-history.entity';
 import { Event } from './entities/event.entity';
@@ -433,6 +434,41 @@ export class EventRepository extends AbstractRepository<Event> {
         );
       }
     });
+  }
+
+  async findFilteredEvents(query: FindAllExecutionHistoryQueryDto) {
+    const qb = this.eventRepository.createQueryBuilder('event').setFindOptions({
+      where: {
+        id: query.eventId,
+        sourceId: query.sourceId,
+        identifier: query.identifier,
+        eventTypeId: query.eventTypeId,
+        eventType: query.eventTypeCode ? { code: query.eventTypeCode } : undefined,
+        scope: query.scope,
+        status: query.status,
+      },
+      relations: { eventType: true, executionHistory: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: query.skip,
+      take: query.take,
+    });
+
+    if (query.search) {
+      // Use literal substring matching so '%' and '_' are treated as text.
+      const payload = `(CASE WHEN event."data" IS JSON THEN event."data"::json ELSE NULL END)`;
+      qb.andWhere(
+        `(
+          strpos(lower(event."sourceId"), lower(:search)) > 0 OR
+          strpos(lower(event."identifier"), lower(:search)) > 0 OR
+          strpos(lower(${payload} #>> '{Email,To}'), lower(:search)) > 0 OR
+          strpos(lower(${payload} #>> '{Template_Data,RequestNumber}'), lower(:search)) > 0 OR
+          strpos(lower(${payload} #>> '{Template_Data,ApplicantName}'), lower(:search)) > 0
+        )`,
+        { search: query.search },
+      );
+    }
+
+    return qb.getManyAndCount();
   }
 
   //------------------------------

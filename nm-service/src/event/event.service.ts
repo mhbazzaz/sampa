@@ -64,36 +64,7 @@ export class EventService {
 
   //------------------------------
   async findAllPagination(query: FindAllEventQueryDto) {
-    const where: FindOptionsWhere<Event> = {};
-
-    if (query.sourceId) {
-      where.sourceId = query.sourceId;
-    }
-
-    if (query.identifier) {
-      where.identifier = query.identifier;
-    }
-
-    if (query.eventTypeId) {
-      where.eventTypeId = query.eventTypeId;
-    }
-
-    if (query.eventTypeCode) {
-      where.eventType = {
-        ...(where.eventType as object),
-        code: query.eventTypeCode,
-      };
-    }
-
-    if (query.scope) {
-      where.scope = query.scope;
-    }
-
-    return this.eventRepository.findAllPagination(query.skip, query.take, {
-      where,
-      relations: { eventType: true, executionHistory: true },
-      order: { createdAt: 'DESC' },
-    });
+    return this.eventRepository.findFilteredEvents(query);
   }
 
   //------------------------------
@@ -103,39 +74,6 @@ export class EventService {
 
   //------------------------------
   async findAllWithExecutionHistories(query: FindAllExecutionHistoryQueryDto) {
-    const where: FindOptionsWhere<Event> = {};
-
-    if (query.eventId) {
-      where.id = query.eventId;
-    }
-
-    if (query.sourceId) {
-      where.sourceId = query.sourceId;
-    }
-
-    if (query.identifier) {
-      where.identifier = query.identifier;
-    }
-
-    if (query.eventTypeId) {
-      where.eventTypeId = query.eventTypeId;
-    }
-
-    if (query.eventTypeCode) {
-      where.eventType = {
-        ...(where.eventType as object),
-        code: query.eventTypeCode,
-      };
-    }
-
-    if (query.scope) {
-      where.scope = query.scope;
-    }
-
-    return this.eventRepository.findAllPagination(query.skip, query.take, {
-      where,
-      relations: { eventType: true, executionHistory: true },
-      order: { createdAt: 'DESC' },
-    });
+    return this.eventRepository.findFilteredEvents(query);
   }
 }

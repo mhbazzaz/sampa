@@ -44,6 +44,7 @@ export interface EventExecutionHistory {
 
 export interface EventType {
   id: string;
+  _v: number;
   code: string;
   name: string;
   nameFa: string;
@@ -97,9 +98,9 @@ export interface ApiResponse<T> {
 
 export interface EventPayload {
   Email?: {
-    To?: string[];
-    Cc?: string[];
-    Bcc?: string[];
+    To?: string | string[];
+    Cc?: string | string[];
+    Bcc?: string | string[];
     Subject?: string;
     From?: string;
     Priority?: 'low' | 'normal' | 'high';
@@ -111,6 +112,8 @@ export interface EventPayload {
 // ── Query DTOs ───────────────────────────────────────────────────────────────
 
 export interface EventQuery {
+  search?: string;
+  status?: EventStatus;
   skip?: number;
   take?: number;
   sourceId?: string;
