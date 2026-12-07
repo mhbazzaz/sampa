@@ -14,6 +14,7 @@ import { RequestSpecItemRepository } from 'src/spec/repositories/request-spec-it
 import { StateTransitionModule } from 'src/state-transition/state-transition.module';
 import { StatesModule } from 'src/states/states.module';
 import { TestcaseModule } from 'src/test-case/test-case.module';
+import { AssessmentWorkloadController } from './controllers/assessment-workload.controller';
 import { AssessmentLayerController } from './controllers/assessment-layer.controller';
 import { AssessmentTypeController } from './controllers/assessment-type.controller';
 import { AssessmentController } from './controllers/assessment.controller';
@@ -21,12 +22,14 @@ import { AssessmentLayer } from './entities/assessment-layer.entity';
 import { AssessmentRequest } from './entities/assessment-request.entity';
 import { AssessmentTeam } from './entities/assessment-team.entity';
 import { AssessmentType } from './entities/assessment-type.entity';
+import { AssessmentWorkloadRepository } from './repositories/assessment-workload.repository';
 import { AssessmentLayerRepository } from './repositories/assessment-layer.repository';
 import { AssessmentRequestRepository } from './repositories/assessment-request.repository';
 import { AssessmentTeamRepository } from './repositories/assessment-team.repository';
 import { AssessmentTypeRepository } from './repositories/assessment-type.repository';
 import { RemainedVulnerabilityReportRepository } from './repositories/remained-vulnerability-report.repository';
 import { AccessibleNotificationsService } from './services/accessible-notifications.service';
+import { AssessmentWorkloadService } from './services/assessment-workload.service';
 import { AssessmentLayerService } from './services/assessment-layer.service';
 import { AssessmentRequestService } from './services/assessment-request.service';
 import { AssessmentTeamService } from './services/assessment-team.service';
@@ -60,12 +63,15 @@ import { RemainedVulnerabilityReportService } from './services/remained-vulnerab
     AssessmentController,
     AssessmentTypeController,
     AssessmentLayerController,
+    AssessmentWorkloadController,
   ],
   providers: [
     AssessmentRequestService,
     AssessmentRequestRepository,
     AssessmentLayerService,
+    AssessmentWorkloadService,
     AssessmentLayerRepository,
+    AssessmentWorkloadRepository,
     AssessmentTypeService,
     AssessmentTypeRepository,
     AssessmentTeamService,
