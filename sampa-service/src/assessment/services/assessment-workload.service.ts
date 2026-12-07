@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { CategoryEnum } from 'src/common/enums/category.enum';
 import { Role } from 'src/role/entities/role.entity';
 import { AssessmentWorkloadFilterDto } from '../dto/input/assessment-workload-filter.dto';
@@ -27,12 +23,6 @@ export class AssessmentWorkloadService {
     if (!isSAM && !isSupervisor) {
       throw new ForbiddenException(
         'این گزارش فقط برای سرپرست‌ها و ناظرهای ارزیابی قابل دسترسی است.',
-      );
-    }
-
-    if (filters.from && filters.to && filters.from > filters.to) {
-      throw new BadRequestException(
-        'تاریخ شروع باید قبل از تاریخ پایان یا برابر با آن باشد.',
       );
     }
 

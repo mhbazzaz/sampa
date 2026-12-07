@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ActionLogStatusEnum } from 'src/common/enums/action-log.enum';
 import { LayerStates } from 'src/common/enums/layer-states.enum';
 import { RequestStates } from 'src/common/enums/request-states.enum';
@@ -54,7 +54,9 @@ export class AssessmentWorkloadRepository {
     viewer: WorkloadViewer,
     filters: AssessmentWorkloadFilterDto,
   ): Promise<WorkloadReport> {
-    const [report] = await this.dataSource.query<WorkloadReport[]>(
+    const [report] = await this.dataSource.query<
+      Array<WorkloadReport & { invalidRange: boolean }>
+    >(
       `
       WITH assignments AS (
         SELECT team."memberId", team."assessmentLayerId", MIN(team."createdAt") AS "assignedAt"
@@ -94,13 +96,13 @@ export class AssessmentWorkloadRepository {
             AND log."assessmentLayerId" = layer.id
             AND log."userId" = person.id
             AND log."deletedAt" IS NULL AND log.status = $10
-            AND ($8::date IS NULL OR log."createdAt" >= ($8::date::timestamp AT TIME ZONE 'Asia/Tehran'))
-            AND ($9::date IS NULL OR log."createdAt" < (($9::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran'))
+            AND ($8::timestamptz IS NULL OR log."createdAt" >= $8::timestamptz)
+            AND ($9::timestamptz IS NULL OR log."createdAt" <= $9::timestamptz)
         ) activity
         WHERE layer_state.name <> ALL($4::text[])
           AND request_state.name <> ALL($5::text[])
           AND ($7::uuid IS NULL OR request.id = $7)
-          AND (($8::date IS NULL AND $9::date IS NULL) OR activity."activityCount" > 0)
+          AND (($8::timestamptz IS NULL AND $9::timestamptz IS NULL) OR activity."activityCount" > 0)
       ),
       request_groups AS (
         SELECT
@@ -152,7 +154,8 @@ export class AssessmentWorkloadRepository {
           SELECT jsonb_agg(to_jsonb(page) - 'lastActivityAt' ORDER BY "lastActivityAt" DESC NULLS LAST, "memberId")
           FROM page
         ), '[]'::jsonb) AS data,
-        (SELECT COUNT(*)::int FROM member_groups) AS count
+        (SELECT COUNT(*)::int FROM member_groups) AS count,
+        COALESCE($8::timestamptz > $9::timestamptz, false) AS "invalidRange"
       `,
       [
         viewer.memberId,
@@ -173,6 +176,11 @@ export class AssessmentWorkloadRepository {
         filters.skip,
       ],
     );
-    return report;
+    if (report.invalidRange) {
+      throw new BadRequestException(
+        'تاریخ شروع باید قبل از تاریخ پایان یا برابر با آن باشد.',
+      );
+    }
+    return { data: report.data, count: report.count };
   }
 }

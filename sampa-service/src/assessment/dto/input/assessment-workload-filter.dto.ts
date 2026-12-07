@@ -10,6 +10,9 @@ import {
   Min,
 } from 'class-validator';
 
+const DATABASE_TIMESTAMP =
+  /^(?!0000)\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1[0-5])(?::?[0-5]\d)?)$/;
+
 export class AssessmentWorkloadFilterDto {
   @ApiPropertyOptional({ default: 0, minimum: 0 })
   @Type(() => Number)
@@ -36,20 +39,22 @@ export class AssessmentWorkloadFilterDto {
   requestId?: string;
 
   @ApiPropertyOptional({
-    format: 'date',
-    description: 'First activity date (inclusive, Asia/Tehran).',
+    format: 'date-time',
+    description:
+      'Inclusive lower activity timestamp with an explicit UTC offset.',
   })
   @IsOptional()
-  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATABASE_TIMESTAMP)
   @IsDateString({ strict: true })
   from?: string;
 
   @ApiPropertyOptional({
-    format: 'date',
-    description: 'Last activity date (inclusive, Asia/Tehran).',
+    format: 'date-time',
+    description:
+      'Inclusive upper activity timestamp with an explicit UTC offset.',
   })
   @IsOptional()
-  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATABASE_TIMESTAMP)
   @IsDateString({ strict: true })
   to?: string;
 }
