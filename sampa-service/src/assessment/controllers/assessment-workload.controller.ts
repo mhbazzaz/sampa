@@ -21,7 +21,9 @@ export class AssessmentWorkloadController {
 
   @Get()
   @ApiOperation({
-    summary: 'Get activity ranges for assessors on your assigned layers',
+    summary: 'Get workload and activity analytics grouped by assessor',
+    description:
+      'Paginated by assessor. Each assessor includes matching requests and layers. Analytics reflect the current filters.',
   })
   @SetMetadata(AuthorizationMetaDataEnum.Action, [ActionEnum.ReadForTeam])
   @SetMetadata(AuthorizationMetaDataEnum.Process, ProcessEnum.AssessmentLayer)

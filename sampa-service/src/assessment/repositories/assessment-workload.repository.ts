@@ -11,12 +11,7 @@ interface WorkloadViewer {
   isSupervisor: boolean;
 }
 
-interface WorkloadRow {
-  memberId: string;
-  firstName: string | null;
-  lastName: string | null;
-  requestId: string;
-  requestNumber: string;
+interface WorkloadLayer {
   layerId: string;
   layerName: string;
   layerState: string;
@@ -26,8 +21,28 @@ interface WorkloadRow {
   activityCount: number;
 }
 
+interface WorkloadMember {
+  memberId: string;
+  firstName: string | null;
+  lastName: string | null;
+  analytics: {
+    requestCount: number;
+    layerCount: number;
+    layersWithActivity: number;
+    layersWithoutActivity: number;
+    activityCount: number;
+    firstActivityAt: string | null;
+    lastActivityAt: string | null;
+  };
+  requests: {
+    requestId: string;
+    requestNumber: string;
+    layers: WorkloadLayer[];
+  }[];
+}
+
 export interface WorkloadReport {
-  data: WorkloadRow[];
+  data: WorkloadMember[];
   count: number;
 }
 
@@ -87,18 +102,57 @@ export class AssessmentWorkloadRepository {
           AND ($7::uuid IS NULL OR request.id = $7)
           AND (($8::date IS NULL AND $9::date IS NULL) OR activity."activityCount" > 0)
       ),
+      request_groups AS (
+        SELECT
+          "memberId", "firstName", "lastName", "requestId", "requestNumber",
+          COUNT(*)::int AS "layerCount",
+          COUNT(*) FILTER (WHERE "activityCount" > 0) AS "layersWithActivity",
+          SUM("activityCount") AS "activityCount",
+          MIN("firstActivityAt") AS "firstActivityAt",
+          MAX("lastActivityAt") AS "lastActivityAt",
+          jsonb_agg(
+            to_jsonb(workload) - ARRAY['memberId', 'firstName', 'lastName', 'requestId', 'requestNumber']
+            ORDER BY "lastActivityAt" DESC NULLS LAST, "assignedAt" DESC, "layerId"
+          ) AS layers
+        FROM workload
+        GROUP BY "memberId", "firstName", "lastName", "requestId", "requestNumber"
+      ),
+      member_groups AS (
+        SELECT
+          "memberId", "firstName", "lastName",
+          MAX("lastActivityAt") AS "lastActivityAt",
+          jsonb_build_object(
+            'requestCount', COUNT(*),
+            'layerCount', SUM("layerCount"),
+            'layersWithActivity', SUM("layersWithActivity"),
+            'layersWithoutActivity', SUM("layerCount" - "layersWithActivity"),
+            'activityCount', SUM("activityCount"),
+            'firstActivityAt', MIN("firstActivityAt"),
+            'lastActivityAt', MAX("lastActivityAt")
+          ) AS analytics,
+          jsonb_agg(
+            jsonb_build_object(
+              'requestId', "requestId",
+              'requestNumber', "requestNumber",
+              'layers', layers
+            )
+            ORDER BY "lastActivityAt" DESC NULLS LAST, "requestNumber", "requestId"
+          ) AS requests
+        FROM request_groups
+        GROUP BY "memberId", "firstName", "lastName"
+      ),
       page AS (
         SELECT *
-        FROM workload
-        ORDER BY "lastActivityAt" DESC NULLS LAST, "assignedAt" DESC, "layerId", "memberId"
+        FROM member_groups
+        ORDER BY "lastActivityAt" DESC NULLS LAST, "memberId"
         LIMIT $11 OFFSET $12
       )
       SELECT
         COALESCE((
-          SELECT jsonb_agg(page ORDER BY "lastActivityAt" DESC NULLS LAST, "assignedAt" DESC, "layerId", "memberId")
+          SELECT jsonb_agg(to_jsonb(page) - 'lastActivityAt' ORDER BY "lastActivityAt" DESC NULLS LAST, "memberId")
           FROM page
         ), '[]'::jsonb) AS data,
-        (SELECT COUNT(*)::int FROM workload) AS count
+        (SELECT COUNT(*)::int FROM member_groups) AS count
       `,
       [
         viewer.memberId,
