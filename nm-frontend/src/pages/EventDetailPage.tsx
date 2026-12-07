@@ -3,9 +3,11 @@ import { ErrorState } from "@/components/ErrorState";
 import { FullPageSpinner } from "@/components/Spinner";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api } from "@/services/api";
-import type { Event, EventExecutionHistory, EventType } from "@/types";
+import { useApi } from "@/hooks/useApi";
+import { getExecutionAttempts } from "@/utils/eventStatistics";
 import {
   formatDate,
+  formatRecipients,
   formatRelative,
   parseEventPayload,
   providerLabel,
@@ -27,45 +29,37 @@ import {
   Timer,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+
+async function loadEventDetails(id: string | undefined) {
+  if (!id) throw new Error('Missing event ID');
+  const {
+    data: [event],
+  } = await api.getEventsWithExecutionHistory({ eventId: id, skip: 0, take: 1 });
+  if (!event) throw new Error('Event not found');
+  const eventType = event.eventTypeId
+    ? await api.getEventTypeById(event.eventTypeId).catch(() => event.eventType)
+    : event.eventType;
+  return { event, eventType };
+}
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const [event, setEvent] = useState<Event | null>(null);
-  const [eventType, setEventType] = useState<EventType | null>(null);
-  const [history, setHistory] = useState<EventExecutionHistory[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, error, refetch, params } = useApi({
+    fetcher: loadEventDetails,
+    initialParams: id,
+    immediate: false,
+  });
 
   useEffect(() => {
-    if (!id) return;
+    if (id) void refetch(id);
+  }, [id, refetch]);
 
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
-      api.getEvent(id),
-      api.getExecutionHistory({ eventId: id, skip: 0, take: 100 }),
-    ])
-      .then(async ([evt, hist]) => {
-        setEvent(evt);
-        setHistory(hist.data);
-
-        if (evt.eventTypeId) {
-          api
-            .getEventTypeById(evt.eventTypeId)
-            .then(setEventType)
-            .catch(() => {});
-        }
-      })
-      .catch((e) =>
-        setError(e instanceof Error ? e.message : "Failed to load event"),
-      )
-      .finally(() => setLoading(false));
-  }, [id]);
+  if (id && (params !== id || (!data && !error))) return <FullPageSpinner />;
+  const { event, eventType } = data ?? {};
 
   if (loading) return <FullPageSpinner />;
 
@@ -73,8 +67,8 @@ export function EventDetailPage() {
     return (
       <div className="p-6">
         <ErrorState
-          message={error ?? "Event not found"}
-          onRetry={() => navigate("/events")}
+          message={error ?? 'Event not found'}
+          onRetry={id ? () => refetch(id) : undefined}
         />
       </div>
     );
@@ -84,13 +78,13 @@ export function EventDetailPage() {
   const templateData = payload?.Template_Data ?? {};
   const emailMeta = payload?.Email;
 
-  const sortedHistory = [...history].sort((a, b) =>
-    b.executedAt.localeCompare(a.executedAt),
+  const sortedHistory = getExecutionAttempts([event]).sort(
+    (a, b) => Date.parse(b.executedAt) - Date.parse(a.executedAt),
   );
 
-  const rawPayload = JSON.stringify(payload ?? JSON.parse(event.data), null, 2);
+  const rawPayload = payload === null ? event.data : JSON.stringify(payload, null, 2);
   const successfulAttempts = sortedHistory.filter((h) => h.isSuccess).length;
-  const failedAttempts = sortedHistory.filter((h) => !h.isSuccess).length;
+  const failedAttempts = sortedHistory.length - successfulAttempts;
 
   return (
     <div className="min-h-screen bg-[#f7f9f8] p-4 sm:p-6 lg:p-8 animate-fade-in">
@@ -281,11 +275,11 @@ export function EventDetailPage() {
                 <div className="space-y-5">
                   <InfoItem
                     label="To"
-                    value={emailMeta.To?.join(", ") ?? "—"}
+                    value={formatRecipients(emailMeta.To)}
                   />
 
                   {emailMeta.Cc?.length ? (
-                    <InfoItem label="Cc" value={emailMeta.Cc.join(", ")} />
+                    <InfoItem label="Cc" value={formatRecipients(emailMeta.Cc)} />
                   ) : null}
 
                   {emailMeta.Subject && (

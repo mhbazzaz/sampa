@@ -25,6 +25,7 @@ import type { Event, EventQuery, EventStatus } from "@/types";
 
 import {
   formatDate,
+  formatRecipients,
   formatRelative,
   parseEventPayload,
   scopeLabel,
@@ -548,10 +549,7 @@ export function EventsPage() {
                     {events.map((event: Event) => {
                       const payload = parseEventPayload(event.data);
 
-                      const recipients = payload?.Email?.To;
-                      const to = Array.isArray(recipients)
-                        ? recipients.join(", ")
-                        : recipients ?? "—";
+                      const to = formatRecipients(payload?.Email?.To);
 
                       const reqNum =
                         payload?.Template_Data?.RequestNumber ?? "—";

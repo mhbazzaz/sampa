@@ -31,6 +31,10 @@ export function parseEventPayload(data: string): EventPayload | null {
   }
 }
 
+export function formatRecipients(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value.join(', ') : value) || '—';
+}
+
 export function extractTemplateField(schema: string): string | null {
   try {
     const parsed = JSON.parse(schema);

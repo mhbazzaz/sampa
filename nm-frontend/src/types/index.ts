@@ -98,9 +98,9 @@ export interface ApiResponse<T> {
 
 export interface EventPayload {
   Email?: {
-    To?: string[];
-    Cc?: string[];
-    Bcc?: string[];
+    To?: string | string[];
+    Cc?: string | string[];
+    Bcc?: string | string[];
     Subject?: string;
     From?: string;
     Priority?: 'low' | 'normal' | 'high';

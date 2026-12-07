@@ -1,7 +1,7 @@
 import type {
+  ApiResponse,
   Event,
   EventCategory,
-  EventExecutionHistory,
   EventQuery,
   EventType,
   EventTypeQuery,
@@ -48,17 +48,13 @@ class ApiClient {
     return res.data.data;
   }
 
-  async getEvent(id: string): Promise<Event> {
-    const res = await this.client.get(`/event/${id}`);
-    return res.data.data;
-  }
-
-  async getExecutionHistory(
+  async getEventsWithExecutionHistory(
     params: EventQuery & { eventId?: string },
-  ): Promise<PaginatedResponse<EventExecutionHistory>> {
-    const res = await this.client.get("/event/admin/event/execution-history", {
-      params,
-    });
+  ): Promise<PaginatedResponse<Event>> {
+    const res = await this.client.get<ApiResponse<PaginatedResponse<Event>>>(
+      "/event/admin/event/execution-history",
+      { params },
+    );
     return res.data.data;
   }
 
