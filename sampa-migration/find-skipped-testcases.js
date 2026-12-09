@@ -1,4 +1,5 @@
-const ExcelJS = require("exceljs");
+const { withWorkbookOutput, writeReport } = require("./workbook-output");
+const { openWorkbook } = require("./workbook-rows");
 const axios = require("axios");
 const https = require("https");
 
@@ -32,12 +33,12 @@ const CONFIG = {
 const TOKENS = {
   USER: {
     value:
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxNmNlNDAzNi04MDQ0LTRkOTctOTAxNy0wNjk2YjYxNTQ3M2UiLCJpYXQiOjE3OTI0NzQxNjgsImV4cCI6MTc5MjU2MDU2OH0.SRFSRir5btgoCEj9lBHa-o_vg0wJVM0Gn_ZIYl7pvk0",
+      process.env.USER_TOKEN,
     cookieName: "access_token",
   },
   ADMIN: {
     value:
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZWI5NmYyNi00NGZmLTQ0YmMtOTYyNi1iYTg5YWQ0YmIxMGIiLCJpYXQiOjE3OTIzMDE5NzYsImV4cCI6MTc5NDg5Mzk3Nn0.hZrrLdV3st8bOd7JvhmZ8ehfEVtfu9YRB7wCY_Or6H8",
+      process.env.ADMIN_TOKEN,
     cookieName: "admin_access_token",
   },
 };
@@ -224,21 +225,15 @@ async function readSheet(
     return [];
   }
 
-  const totalRows = Math.min(worksheet.rowCount, CONFIG.MAX_ROWS_SCAN);
-  const totalCols = Math.min(worksheet.columnCount, CONFIG.MAX_COLS);
-
-  console.log(
-    `Reading "${sheetName}": rows=${worksheet.rowCount} cols=${worksheet.columnCount}`,
-  );
-
   const rows = [];
   let headerMap = null;
 
-  for (let r = 1; r <= totalRows; r++) {
-    const row = worksheet.getRow(r);
+  for await (const row of workbook.rows(worksheet)) {
+    const r = row.number;
+    if (r > CONFIG.MAX_ROWS_SCAN) break;
     const cellByCol = new Map();
 
-    for (let c = 1; c <= totalCols; c++) {
+    for (let c = 1; c <= Math.min(row.cellCount, CONFIG.MAX_COLS); c++) {
       const scalar = cellToString(row.getCell(c).value);
       if (scalar !== "") cellByCol.set(c, scalar);
     }
@@ -620,37 +615,15 @@ async function runWithConcurrency(items, worker, concurrency) {
 // ---------------------------------------------------------------------------
 // WRITE HELPERS
 // ---------------------------------------------------------------------------
-function replaceSheet(workbook, name) {
-  const existing = workbook.getWorksheet(name);
-  if (existing) workbook.removeWorksheet(existing.id);
-  return workbook.addWorksheet(name);
-}
-
-function writeSheet(workbook, sheetName, headerRow, rows) {
-  const sheet = replaceSheet(workbook, sheetName);
-
-  headerRow.forEach((h, i) => {
-    sheet.getCell(1, i + 1).value = h;
-  });
-  sheet.getRow(1).font = { bold: true };
-  sheet.columns = headerRow.map((h) => ({
-    width: Math.max(15, String(h).length + 2),
-  }));
-
-  rows.forEach((rowValues, rowIdx) => {
-    rowValues.forEach((value, colIdx) => {
-      sheet.getCell(rowIdx + 2, colIdx + 1).value = value ?? "";
-    });
-  });
-
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  return sheet;
+function writeSheet(output, sheetName, headers, rows) {
+  const widths = headers.map((h) => Math.max(15, String(h).length + 2));
+  return writeReport(output, sheetName, headers, widths, rows);
 }
 
 // ---------------------------------------------------------------------------
 // MAIN
 // ---------------------------------------------------------------------------
-async function main() {
+async function main(output) {
   const startedAt = Date.now();
 
   console.log("══════════════════════════════════════════════════════════");
@@ -662,8 +635,7 @@ async function main() {
     throw new Error("Set TOKENS.USER.value and TOKENS.ADMIN.value first");
   }
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(CONFIG.EXCEL_FILE);
+  const workbook = await openWorkbook(CONFIG.EXCEL_FILE);
 
   const testcases = await readSheet(
     workbook,
@@ -676,7 +648,7 @@ async function main() {
 
   const skippedContent = [];
   const contentOkRemediateSkipped = [];
-  const contentOkRemediateOk = [];
+  let contentOkRemediateOk = 0;
 
   const reasonCounts = {};
   const remediateReasonCounts = {};
@@ -716,7 +688,7 @@ async function main() {
           detail: remediate.detail ?? "",
         });
       } else {
-        contentOkRemediateOk.push(tc);
+        contentOkRemediateOk++;
       }
     },
     CONFIG.API_CONCURRENCY,
@@ -729,7 +701,7 @@ async function main() {
   console.log(`Content would be SKIPPED   : ${skippedContent.length}`);
   console.log(`  Reason breakdown         : ${JSON.stringify(reasonCounts)}`);
   console.log(`\nOf the created contents:`);
-  console.log(`  Remediate also created   : ${contentOkRemediateOk.length}`);
+  console.log(`  Remediate also created   : ${contentOkRemediateOk}`);
   console.log(
     `  Remediate SKIPPED        : ${contentOkRemediateSkipped.length}`,
   );
@@ -737,8 +709,8 @@ async function main() {
     `  Reason breakdown         : ${JSON.stringify(remediateReasonCounts)}`,
   );
 
-  writeSheet(
-    workbook,
+  await writeSheet(
+    output,
     CONFIG.OUT_SKIPPED_CONTENT_SHEET,
     ["ExcelRow", "Number", "SubClassId", "SkipReason", "Detail"],
     skippedContent.map((s) => [
@@ -750,8 +722,8 @@ async function main() {
     ]),
   );
 
-  writeSheet(
-    workbook,
+  await writeSheet(
+    output,
     CONFIG.OUT_CONTENT_OK_REMEDIATE_SKIPPED_SHEET,
     ["ExcelRow", "Number", "SubClassId", "SkipReason", "Detail"],
     contentOkRemediateSkipped.map((s) => [
@@ -763,7 +735,7 @@ async function main() {
     ]),
   );
 
-  await workbook.xlsx.writeFile(CONFIG.EXCEL_FILE);
+  await output.save();
 
   const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
   console.log(
@@ -772,7 +744,7 @@ async function main() {
   console.log("══════════════════════════════════════════════════════════");
 }
 
-main().catch((err) => {
+withWorkbookOutput(CONFIG.EXCEL_FILE, CONFIG.EXCEL_FILE, main).catch((err) => {
   console.error("Fatal error:", err?.message || err);
   if (err?.stack) console.error(err.stack);
   process.exitCode = 1;

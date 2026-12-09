@@ -1,8 +1,9 @@
 const fs = require("fs");
 const path = require("path");
-const ExcelJS = require("exceljs");
+const { openWorkbook } = require("./workbook-rows");
+const { withWorkbookOutput } = require("./workbook-output");
 
-async function processFiles() {
+async function processFiles(output, tmp) {
   // ====== CONFIG ======
   const txtFilePath = "duplicate_namefa_report.txt";
   const excelFilePath = "test2.xlsx";
@@ -37,8 +38,7 @@ async function processFiles() {
     // ---------------------------------------------------------------
     // 2. Load the Excel file
     // ---------------------------------------------------------------
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.readFile(excelFilePath);
+    const wb = await openWorkbook(excelFilePath);
 
     console.log(
       "Available sheets:",
@@ -57,20 +57,21 @@ async function processFiles() {
           wb.worksheets.map((w) => `"${w.name}"`).join(", "),
       );
     }
-    console.log(`Using sheet: "${ws.name}" (rows: ${ws.rowCount})`);
+    console.log(`Using sheet: "${ws.name}"`);
 
     // ---------------------------------------------------------------
     // 4. Find the SubClassId column index (header row = 1)
     // ---------------------------------------------------------------
+    const header = await wb.firstRow(ws);
     let col = -1;
-    ws.getRow(1).eachCell((c, n) => {
+    header.eachCell((c, n) => {
       if (c.value && c.value.toString().trim().toLowerCase() === "subclassid") {
         col = n;
       }
     });
     if (col === -1) {
       const headers = [];
-      ws.getRow(1).eachCell((c, n) => headers.push(`${n}: "${c.value}"`));
+      header.eachCell((c, n) => headers.push(`${n}: "${c.value}"`));
       throw new Error(
         `SubClassId column not found. Headers:\n  ${headers.join("\n  ")}`,
       );
@@ -109,13 +110,14 @@ async function processFiles() {
     //    with each other, and rows are never double-flipped.
     // ---------------------------------------------------------------
     const originalMap = new Map();
-    ws.eachRow((row, rn) => {
-      if (rn === 1) return; // header
+    for await (const row of wb.rows(ws)) {
+      const rn = row.number;
+      if (rn === 1) continue; // header
       const s = cellToString(row.getCell(col).value);
-      if (s === "") return;
+      if (s === "") continue;
       if (!originalMap.has(s)) originalMap.set(s, []);
       originalMap.get(s).push(rn);
-    });
+    }
     console.log(
       `Snapshot built: ${originalMap.size} distinct SubClassId values`,
     );
@@ -159,10 +161,8 @@ async function processFiles() {
       let wroteThisEntry = false;
       for (const rn of rowNumbers) {
         if (touchedRows.has(rn)) continue; // already rewritten by an earlier entry
-        const excelRow = ws.getRow(rn);
-        const oldVal = cellToString(excelRow.getCell(col).value);
-        excelRow.getCell(col).value = newValue;
-        excelRow.commit();
+        const oldVal = String(searchValue);
+        output.setCell(ws.name, rn, col, newValue);
         touchedRows.add(rn);
         wroteThisEntry = true;
 
@@ -189,11 +189,8 @@ async function processFiles() {
     // 8. Save safely: write to a temp file first, then rename.
     //    If Excel has the destination open, we keep the temp file.
     // ---------------------------------------------------------------
-    const dir = path.dirname(path.resolve(outputFilePath));
-    const tmp = path.join(dir, `_tmp_${Date.now()}.xlsx`);
-
     console.log(`\nWriting to temp file: ${tmp}`);
-    await wb.xlsx.writeFile(tmp);
+    await output.save();
 
     try {
       fs.renameSync(tmp, outputFilePath);
@@ -229,4 +226,6 @@ async function processFiles() {
   }
 }
 
-processFiles();
+const tmp = path.resolve(`_tmp_${Date.now()}.xlsx`);
+withWorkbookOutput("test2.xlsx", tmp, (output) => processFiles(output, tmp))
+  .catch((error) => console.error("Error processing files:", error));

@@ -1,4 +1,5 @@
-const ExcelJS = require("exceljs");
+const { openWorkbook } = require("./workbook-rows");
+const { withWorkbookOutput } = require("./workbook-output");
 const https = require("https");
 const fs = require("fs");
 const fsp = fs.promises;
@@ -81,7 +82,7 @@ const MAPPING_REPORT_FILE = path.join(
 // Bash: export ADMIN_TOKEN='your-new-token'
 // PowerShell: $env:ADMIN_TOKEN='your-new-token'
 const ADMIN_TOKEN =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDQwNDg5Zi0yOTVhLTQzOWEtYjExNi0wZDY5NTY4NmE1NTAiLCJpYXQiOjE3OTY0NTYzMzUsImV4cCI6MTc5NjU0MjczNX0.pJqkSDwgU0mJFYq-hQlh6y-H7X5SwQPRIXIVC4VMr6c";
+  process.env.ADMIN_TOKEN;
 
 if (!ADMIN_TOKEN) {
   throw new Error(
@@ -1390,13 +1391,11 @@ async function writeDuplicateReport() {
 // ---------------------------------------------------------------------------
 // 17. WRITE ResolvedLegacyId BACK INTO EXCEL
 // ---------------------------------------------------------------------------
-async function writeResolvedLegacyIdColumn({ worksheet, rowResolutions }) {
+async function writeResolvedLegacyIdColumn({ worksheet, headerRow, rowResolutions, output }) {
   if (!worksheet) {
     debug("Cannot write ResolvedLegacyId — worksheet missing");
     return;
   }
-
-  const headerRow = worksheet.getRow(1);
 
   let lastCol = 0;
 
@@ -1406,14 +1405,12 @@ async function writeResolvedLegacyIdColumn({ worksheet, rowResolutions }) {
 
   const outCol = lastCol + 1;
 
-  headerRow.getCell(outCol).value = CONFIG.OUTPUT_COLUMN;
+  output.setCell(worksheet.name, 1, outCol, CONFIG.OUTPUT_COLUMN);
 
   let updated = 0;
 
   for (const [rowNumber, resolvedLegacyId] of rowResolutions.entries()) {
-    const cell = worksheet.getRow(rowNumber).getCell(outCol);
-
-    cell.value = resolvedLegacyId ?? "";
+    output.setCell(worksheet.name, rowNumber, outCol, resolvedLegacyId ?? "");
 
     if (resolvedLegacyId) updated++;
   }
@@ -1438,6 +1435,7 @@ async function rewriteRemediateSubClassIds({
   workbook,
   rowResolutions,
   originalTcIdByRow,
+  output,
 }) {
   const remWs = workbook.getWorksheet(CONFIG.SHEET_REMEDIATE);
 
@@ -1449,7 +1447,7 @@ async function rewriteRemediateSubClassIds({
     return { rewritten: 0, sheetMissing: true };
   }
 
-  const headerRow = remWs.getRow(1);
+  const headerRow = await workbook.firstRow(remWs);
 
   let subClassIdCol = null;
 
@@ -1514,27 +1512,28 @@ async function rewriteRemediateSubClassIds({
   let rewritten = 0;
   let scanned = 0;
 
-  remWs.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
+  for await (const row of workbook.rows(remWs)) {
+    const rowNumber = row.number;
+    if (rowNumber === 1 || !row.hasValues) continue;
 
     scanned++;
 
     const cell = row.getCell(subClassIdCol);
     const raw = cellToString(cell.value).trim();
 
-    if (!raw) return;
+    if (!raw) continue;
 
     const mapped = tcIdToResolved.get(raw);
 
-    if (!mapped || mapped === raw) return;
+    if (!mapped || mapped === raw) continue;
 
-    cell.value = mapped;
+    output.setCell(remWs.name, rowNumber, subClassIdCol, mapped);
     rewritten++;
 
     if (rewritten <= 20) {
       console.log(`   row ${rowNumber}: SubClassId ${raw} → ${mapped}`);
     }
-  });
+  }
 
   console.log(
     `✅ Rewrote ${rewritten} SubClassId cell(s) in "${CONFIG.SHEET_REMEDIATE}" ` +
@@ -1592,7 +1591,7 @@ async function writeMappingReport(rowResolutions) {
 // ---------------------------------------------------------------------------
 // 20. MAIN
 // ---------------------------------------------------------------------------
-async function readExcelAndCallApi() {
+async function readExcelAndCallApi(output) {
   await initializeLogFiles();
 
   logMemory("Migration start");
@@ -1616,9 +1615,7 @@ async function readExcelAndCallApi() {
     OUTPUT_COLUMN: CONFIG.OUTPUT_COLUMN,
   });
 
-  const workbook = new ExcelJS.Workbook();
-
-  await workbook.xlsx.readFile(CONFIG.EXCEL_FILE);
+  const workbook = await openWorkbook(CONFIG.EXCEL_FILE);
 
   logMemory("After Excel workbook read");
 
@@ -1634,12 +1631,10 @@ async function readExcelAndCallApi() {
 
   debug("Worksheet loaded", {
     sheetName: worksheet.name,
-    rowCount: worksheet.rowCount,
-    columnCount: worksheet.columnCount,
   });
 
   // ---- Header ----
-  const headerRow = worksheet.getRow(1);
+  const headerRow = await workbook.firstRow(worksheet);
   const rawHeaders = {};
 
   headerRow.eachCell((cell, colNumber) => {
@@ -1685,8 +1680,9 @@ async function readExcelAndCallApi() {
     Object.entries(colMap).map(([canonical, column]) => [column, canonical]),
   );
 
-  worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber === 1) return;
+  for await (const row of workbook.rows(worksheet)) {
+    const rowNumber = row.number;
+    if (rowNumber === 1 || !row.hasValues) continue;
 
     const testcase = {};
 
@@ -1705,10 +1701,10 @@ async function readExcelAndCallApi() {
       }
     }
 
-    if (!testcase.tcId && !testcase.nameFa) return;
+    if (!testcase.tcId && !testcase.nameFa) continue;
 
     rawRows.push({ rowNumber, testcase });
-  });
+  }
 
   debug("Data rows collected", {
     totalRows: rawRows.length,
@@ -1890,6 +1886,8 @@ async function readExcelAndCallApi() {
   // ---- Update Testcase_Item sheet ----
   await writeResolvedLegacyIdColumn({
     worksheet,
+    headerRow,
+    output,
     rowResolutions,
   });
 
@@ -1897,6 +1895,7 @@ async function readExcelAndCallApi() {
   try {
     await rewriteRemediateSubClassIds({
       workbook,
+      output,
       rowResolutions,
       originalTcIdByRow,
     });
@@ -1909,7 +1908,7 @@ async function readExcelAndCallApi() {
 
   // ---- Save workbook ----
   try {
-    await workbook.xlsx.writeFile(CONFIG.EXCEL_FILE);
+    await output.save();
 
     debug("xlsx updated", {
       file: path.resolve(CONFIG.EXCEL_FILE),
@@ -1967,7 +1966,7 @@ async function readExcelAndCallApi() {
 // ---------------------------------------------------------------------------
 async function main() {
   try {
-    await readExcelAndCallApi();
+    await withWorkbookOutput(CONFIG.EXCEL_FILE, CONFIG.EXCEL_FILE, readExcelAndCallApi);
   } catch (error) {
     console.error("❌ Migration failed:", error.message);
 
@@ -2099,7 +2098,7 @@ main();
 // // 2. AUTH
 // // ---------------------------------------------------------------------------
 // const ADMIN_TOKEN =
-//   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDQwNDg5Zi0yOTVhLTQzOWEtYjExNi0wZDY5NTY4NmE1NTAiLCJpYXQiOjE3OTY0NTYzMzUsImV4cCI6MTc5NjU0MjczNX0.pJqkSDwgU0mJFYq-hQlh6y-H7X5SwQPRIXIVC4VMr6c";
+//   process.env.ADMIN_TOKEN;
 // function getAuthHeaders() {
 //   return {
 //     accept: "application/json",
@@ -3734,7 +3733,7 @@ main();
 // const BASE_URL =
 //   "https://sampa-api-development.secuscope.iranet.net/sampa/api/v1/admin";
 // ADMIN_TOKEN =
-//   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyYTQwNTAwOS1kMWFhLTQyYTctYmVhYy0wMDY4MmQwNDczN2MiLCJpYXQiOjE3OTIyMjAzNjAsImV4cCI6MTc5NDgxMjM2MH0.YHvDpUK_y6v3IcktN2jVN7T9D9_DysFxq5tFdmMdDOU";
+//   process.env.ADMIN_TOKEN;
 
 // const ASSESSMENT_TYPE_URL = `${BASE_URL}/assessment-type`;
 // const TESTCASE_GROUP_URL = `${BASE_URL}/test-case/group`;
@@ -4938,13 +4937,6 @@ main();
 // START
 // ============================================================
 
-readExcelAndCallApi().catch((error) => {
-  console.error("❌ Migration failed:", error.message);
-  debug("FATAL migration error", {
-    message: error.message,
-    stack: error.stack,
-  });
-});
 
 // const ASSESSMENT_TYPE_URL = `${BASE_URL}/assessment-type`;
 // const TESTCASE_GROUP_URL = `${BASE_URL}/test-case/group`;

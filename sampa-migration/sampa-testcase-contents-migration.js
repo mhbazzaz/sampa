@@ -67,12 +67,12 @@
 // const TOKENS = {
 //   USER: {
 //     value:
-//       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJiZjhhMzI2YS1jOWQ0LTQwMDMtYWEyOC1iMTk2YjI3OTdiNmMiLCJpYXQiOjE3OTM1NDA5MjQsImV4cCI6MTc5MzYyNzMyNH0.wOrmXOAAKRUGC4GxESeBUdp0f8zxCM0Xi690gZ_rxYk",
+//       process.env.USER_TOKEN,
 //     cookieName: "access_token",
 //   },
 //   ADMIN: {
 //     value:
-//       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5YzcwYTY4MS1lY2U5LTQ0MGEtYjQyZC1hZDJlNDc1MWE0YjAiLCJpYXQiOjE3OTM1MzkyMjUsImV4cCI6MTc5NjEzMTIyNX0.knUQQRTHxuOsqd-Jp0i1JlW0GD-a0m5L2Nk696UlPs8",
+//       process.env.ADMIN_TOKEN,
 //     cookieName: "admin_access_token",
 //   },
 // };
@@ -2394,7 +2394,7 @@
 // - createdAt on content POST sourced from StartDate column
 // ============================================================================
 
-const ExcelJS = require("exceljs");
+const { openWorkbook } = require("./workbook-rows");
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
@@ -2447,12 +2447,12 @@ const DEBUG_LOG_FILE = path.join(
 const TOKENS = {
   USER: {
     value:
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwYWZiNjhiYi05ZDNhLTQ0ZmItOGY0Ni03YTExNGJiZjkzNWYiLCJpYXQiOjE3OTYzODQwODAsImV4cCI6MTc5NjQ3MDQ4MH0.ifA2DkLfCnTX5gGW7RZyyNAXDLtR-mWLc_utRGOz5Yg",
+      process.env.USER_TOKEN,
     cookieName: "access_token",
   },
   ADMIN: {
     value:
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkY2VlODQ0Yy1mMjFhLTQxMzgtYTMzNi0xYTkxNTliNTg1Y2YiLCJpYXQiOjE3OTY0NjE2MTcsImV4cCI6MTc5NjU0ODAxN30.gHZNWgBAntLhGJInKtOyDVJF6HzPuT0VOfo6kskBtY0",
+      process.env.ADMIN_TOKEN,
     cookieName: "admin_access_token",
   },
 };
@@ -2503,23 +2503,37 @@ function httpFor(endpointKey) {
 // ---------------------------------------------------------------------------
 // 4. LOGGING
 // ---------------------------------------------------------------------------
-const logStream = fs.createWriteStream(LOG_FILE, { flags: "a" });
-const debugLogStream = fs.createWriteStream(DEBUG_LOG_FILE, { flags: "a" });
+// These callers also log inside synchronous loops. Write each complete line
+// before returning so a slow disk cannot queue a run's worth of JSON in RAM.
+function openLog(file) {
+  let fd;
+  function failed(error) {
+    console.error(`[LOGGER] Unable to write ${file}: ${error.message}`);
+  }
+  try {
+    fd = fs.openSync(file, "a");
+  } catch (error) {
+    failed(error);
+  }
+  return {
+    write(line) {
+      if (fd === undefined) return;
+      try {
+        fs.writeFileSync(fd, line + "\n");
+      } catch (error) {
+        this.close();
+        failed(error);
+      }
+    },
+    close() {
+      if (fd !== undefined) fs.closeSync(fd);
+      fd = undefined;
+    },
+  };
+}
 
-let logWriteError = null;
-let debugLogWriteError = null;
-
-logStream.on("error", (err) => {
-  logWriteError = err;
-  console.error(`[LOGGER] Unable to write log file: ${err.message}`);
-});
-
-debugLogStream.on("error", (err) => {
-  debugLogWriteError = err;
-  console.error(
-    `[DEBUG-LOGGER] Unable to write debug log file: ${err.message}`,
-  );
-});
+const logStream = openLog(LOG_FILE);
+const debugLogStream = openLog(DEBUG_LOG_FILE);
 
 const LEVELS = { DEBUG: 10, INFO: 20, SKIP: 25, WARN: 30, ERROR: 40 };
 
@@ -2570,7 +2584,7 @@ function log(level, message, fields = {}) {
         : console.log;
 
   consoleMethod(consoleLine);
-  if (!logWriteError) logStream.write(fileLine + "\n");
+  logStream.write(fileLine);
 }
 
 function dlog(message, fields = {}) {
@@ -2580,7 +2594,7 @@ function dlog(message, fields = {}) {
     message,
     ...fields,
   };
-  if (!debugLogWriteError) debugLogStream.write(safeJson(event) + "\n");
+  debugLogStream.write(safeJson(event));
 }
 
 function logSection(title, fields = {}) {
@@ -3516,26 +3530,16 @@ async function readSheet(
     return [];
   }
 
-  const totalRows = Math.min(worksheet.rowCount, CONFIG.MAX_ROWS_SCAN);
-  const totalCols = Math.min(worksheet.columnCount, CONFIG.MAX_COLS);
-
-  log("INFO", "Reading worksheet", {
-    sheetName,
-    rowCount: worksheet.rowCount,
-    columnCount: worksheet.columnCount,
-    rowsScanned: totalRows,
-    columnsScanned: totalCols,
-  });
-
   const rows = [];
   let headerMap = null;
   let headerRowNumber = null;
 
-  for (let r = 1; r <= totalRows; r++) {
-    const row = worksheet.getRow(r);
+  for await (const row of workbook.rows(worksheet)) {
+    const r = row.number;
+    if (r > CONFIG.MAX_ROWS_SCAN) break;
     const cellByCol = new Map();
 
-    for (let c = 1; c <= totalCols; c++) {
+    for (let c = 1; c <= Math.min(row.cellCount, CONFIG.MAX_COLS); c++) {
       const scalar = cellToString(row.getCell(c).value);
       if (scalar !== "") cellByCol.set(c, scalar);
     }
@@ -3643,8 +3647,7 @@ async function readSheet(
 async function loadWorkbookData(filePath) {
   logSection("Excel load", { filePath });
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(filePath);
+  const workbook = await openWorkbook(filePath);
 
   log("INFO", "Workbook opened", {
     sheets: workbook.worksheets.map((w) => w.name),
@@ -4292,7 +4295,6 @@ async function processAllRequests(
         }
 
         const contentPayload = contentBuild.payload;
-        tc.__contentPayload = contentPayload;
 
         if (contentBuild.criticalitySuppressed) {
           testcaseCounts.criticalitySuppressed++;
@@ -4300,13 +4302,13 @@ async function processAllRequests(
 
         let testcaseContentId;
         try {
-          const { contentId, body } = await postTestCaseContent(
+          const { contentId } = await postTestCaseContent(
             contentPayload,
             tcContext,
           );
           testcaseContentId = contentId;
           tc.__testcaseContentId = contentId;
-          tc.__contentResponse = body;
+
           testcaseCounts.contentCreated++;
 
           if (
@@ -4339,20 +4341,7 @@ async function processAllRequests(
             assessmentRequestId,
             sourceRootRow?.Number ?? null,
           );
-          bucket.contents.push({
-            testcaseContentId,
-            payload: contentPayload,
-            response: body,
-            testcaseRef: {
-              number: tc.Number,
-              SubClassId: tc.SubClassId,
-              resultItemId: tc.resultItemId ?? null,
-              excelRow: tc.__rowNumber,
-              fromRequestId: reqRow.Id,
-              fromRequestNumber: reqRow.Number,
-              isRootRow: isRoot,
-            },
-          });
+          bucket.contents.push(testcaseContentId);
         } catch (err) {
           tc.__flowStatus = "aborted_post_content";
           tc.__abortStage = "POST test-case/content";
@@ -4473,7 +4462,6 @@ async function processAllRequests(
           toMMDDYYYY(reqRow.StartDate ?? tc.StartDate),
         );
         setIfNonEmpty(remediatePayload, "dueDate", toMMDDYYYY(tc.DoDateTime));
-        tc.__remediatePayload = remediatePayload;
 
         log("INFO", "REMEDIATE PAYLOAD ABOUT TO BE SENT", {
           ...tcContext,
@@ -4481,13 +4469,13 @@ async function processAllRequests(
         });
 
         try {
-          const { remediateId, body } = await postTestCaseRemediate(
+          const { remediateId } = await postTestCaseRemediate(
             remediatePayload,
             tcContext,
           );
 
           tc.__remediateId = remediateId;
-          tc.__remediateResponse = body;
+
           tc.__flowStatus = "success";
           testcaseCounts.succeeded++;
           if (remediateId) testcaseCounts.remediateCreated++;
@@ -4503,21 +4491,7 @@ async function processAllRequests(
             assessmentRequestId,
             sourceRootRow?.Number ?? null,
           );
-          bucket.remediates.push({
-            remediateId,
-            testcaseContentId,
-            payload: remediatePayload,
-            response: body,
-            testcaseRef: {
-              number: tc.Number,
-              SubClassId: tc.SubClassId,
-              resultItemId: tc.resultItemId ?? null,
-              excelRow: tc.__rowNumber,
-              fromRequestId: reqRow.Id,
-              fromRequestNumber: reqRow.Number,
-              isRootRow: isRoot,
-            },
-          });
+          bucket.remediates.push(remediateId);
         } catch (err) {
           tc.__flowStatus = "aborted_post_remediate";
           tc.__abortStage = "POST test-case/remediate/data-migration";
@@ -4723,8 +4697,8 @@ async function processAllRequests(
         ([assessmentRequestId, bucket]) => ({
           assessmentRequestId,
           rootNumber: bucket.rootNumber,
-          contentIds: bucket.contents.map((item) => item.testcaseContentId),
-          remediateIds: bucket.remediates.map((item) => item.remediateId),
+          contentIds: bucket.contents,
+          remediateIds: bucket.remediates,
         }),
       ),
     });
@@ -4747,7 +4721,7 @@ async function processAllRequests(
     });
     process.exitCode = 1;
   } finally {
-    logStream.end();
-    debugLogStream.end();
+    logStream.close();
+    debugLogStream.close();
   }
 })();

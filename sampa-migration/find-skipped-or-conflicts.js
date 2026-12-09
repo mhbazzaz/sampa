@@ -1,4 +1,5 @@
-const ExcelJS = require("exceljs");
+const { withWorkbookOutput, writeReport } = require("./workbook-output");
+const { openWorkbook } = require("./workbook-rows");
 const axios = require("axios");
 const https = require("https");
 
@@ -32,12 +33,12 @@ const CONFIG = {
 const TOKENS = {
   USER: {
     value:
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkOTQ5ZDJjYS1lNGZkLTQyODAtOGZjOC1mNGI5ODI2YWRkNzYiLCJpYXQiOjE3OTIzMTk5MjMsImV4cCI6MTc5MjQwNjMyM30.Sot-NqK1uAEbQMT-Ey-XxqMRxv9pxIkYXU4ZsTD6b58",
+      process.env.USER_TOKEN,
     cookieName: "access_token",
   },
   ADMIN: {
     value:
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZWI5NmYyNi00NGZmLTQ0YmMtOTYyNi1iYTg5YWQ0YmIxMGIiLCJpYXQiOjE3OTIzMDE5NzYsImV4cCI6MTc5NDg5Mzk3Nn0.hZrrLdV3st8bOd7JvhmZ8ehfEVtfu9YRB7wCY_Or6H8",
+      process.env.ADMIN_TOKEN,
     cookieName: "admin_access_token",
   },
 };
@@ -228,20 +229,14 @@ async function readSheet(workbook, sheetName, columnDefs) {
     return [];
   }
 
-  const totalRows = Math.min(worksheet.rowCount, CONFIG.MAX_ROWS_SCAN);
-  const totalCols = Math.min(worksheet.columnCount, CONFIG.MAX_COLS);
-
-  console.log(
-    `Reading "${sheetName}": rows=${worksheet.rowCount} cols=${worksheet.columnCount}`,
-  );
-
   const rows = [];
   let headerMap = null;
 
-  for (let r = 1; r <= totalRows; r++) {
-    const row = worksheet.getRow(r);
+  for await (const row of workbook.rows(worksheet)) {
+    const r = row.number;
+    if (r > CONFIG.MAX_ROWS_SCAN) break;
     const cellByCol = new Map();
-    for (let c = 1; c <= totalCols; c++) {
+    for (let c = 1; c <= Math.min(row.cellCount, CONFIG.MAX_COLS); c++) {
       const v = cellToString(row.getCell(c).value);
       if (v !== "") cellByCol.set(c, v);
     }
@@ -696,32 +691,15 @@ async function runWithConcurrency(items, worker, concurrency, label) {
 // ---------------------------------------------------------------------------
 // SHEET WRITERS
 // ---------------------------------------------------------------------------
-function replaceSheet(workbook, name) {
-  const existing = workbook.getWorksheet(name);
-  if (existing) workbook.removeWorksheet(existing.id);
-  return workbook.addWorksheet(name);
-}
-
-function writeRows(workbook, sheetName, headerRow, rows) {
-  const sheet = replaceSheet(workbook, sheetName);
-  headerRow.forEach((h, i) => (sheet.getCell(1, i + 1).value = h));
-  sheet.getRow(1).font = { bold: true };
-  sheet.columns = headerRow.map((h) => ({
-    width: Math.max(15, String(h).length + 2),
-  }));
-  rows.forEach((rowValues, rowIdx) => {
-    rowValues.forEach((v, colIdx) => {
-      sheet.getCell(rowIdx + 2, colIdx + 1).value = v ?? "";
-    });
-  });
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  return sheet;
+function writeRows(output, sheetName, headers, rows) {
+  const widths = headers.map((h) => Math.max(15, String(h).length + 2));
+  return writeReport(output, sheetName, headers, widths, rows);
 }
 
 // ---------------------------------------------------------------------------
 // MAIN
 // ---------------------------------------------------------------------------
-async function main() {
+async function main(output) {
   const startedAt = Date.now();
 
   console.log("══════════════════════════════════════════════════════════");
@@ -733,8 +711,7 @@ async function main() {
     throw new Error("Set TOKENS.USER.value and TOKENS.ADMIN.value first");
   }
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(CONFIG.EXCEL_FILE);
+  const workbook = await openWorkbook(CONFIG.EXCEL_FILE);
 
   const requestRows = await readSheet(
     workbook,
@@ -848,7 +825,7 @@ async function main() {
 
   const contentSkipped = [];
   const contentOkRemediateSkipped = [];
-  const fullyMigrated = [];
+  let fullyMigrated = 0;
 
   const contentReasonCounts = {};
   const remediateReasonCounts = {};
@@ -886,14 +863,14 @@ async function main() {
         return;
       }
 
-      fullyMigrated.push(tc);
+      fullyMigrated++;
     },
     CONFIG.API_CONCURRENCY,
     "TESTCASE",
   );
 
   console.log(
-    `Content skipped=${contentSkipped.length}, Remediate skipped (content OK)=${contentOkRemediateSkipped.length}, Fully migrated=${fullyMigrated.length}`,
+    `Content skipped=${contentSkipped.length}, Remediate skipped (content OK)=${contentOkRemediateSkipped.length}, Fully migrated=${fullyMigrated}`,
   );
 
   // ==========================================================================
@@ -902,8 +879,8 @@ async function main() {
   console.log("\n──────── STEP 4: Writing output sheets ────────");
 
   // --- Request skip sheets ---
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Requests_Skipped_AuditParent",
     ["ExcelRow", "Id", "Number", "SkipReason", "Detail"],
     requestSkipByCategory.AuditParent.map((r) => [
@@ -914,8 +891,8 @@ async function main() {
       r.detail,
     ]),
   );
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Requests_Skipped_RequestState",
     ["ExcelRow", "Id", "Number", "SkipReason", "Detail"],
     requestSkipByCategory.RequestState.map((r) => [
@@ -926,8 +903,8 @@ async function main() {
       r.detail,
     ]),
   );
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Requests_Skipped_OtherCauses",
     ["ExcelRow", "Id", "Number", "SkipReason", "Detail"],
     requestSkipByCategory.OtherCauses.map((r) => [
@@ -940,8 +917,8 @@ async function main() {
   );
 
   // --- Testcase rows skipped because their request was skipped ---
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Testcases_Skipped_By_AuditParent",
     [
       "ExcelRow",
@@ -958,8 +935,8 @@ async function main() {
       r.parentDetail,
     ]),
   );
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Testcases_Skipped_By_RequestState",
     [
       "ExcelRow",
@@ -976,8 +953,8 @@ async function main() {
       r.parentDetail,
     ]),
   );
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Testcases_Skipped_By_OtherCauses",
     [
       "ExcelRow",
@@ -996,8 +973,8 @@ async function main() {
   );
 
   // --- Content / remediate skip for created requests ---
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "TestcaseContent_Skipped",
     ["ExcelRow", "Number", "SubClassId", "SkipReason", "Detail"],
     contentSkipped.map((r) => [
@@ -1009,8 +986,8 @@ async function main() {
     ]),
   );
 
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "TestcaseRemediate_Skipped_Logic",
     ["ExcelRow", "Number", "SubClassId", "SkipReason", "Detail"],
     contentOkRemediateSkipped.map((r) => [
@@ -1147,7 +1124,7 @@ async function main() {
   summaryRows.push([
     "FINAL",
     "Fully migrated (content + remediate)",
-    fullyMigrated.length,
+    fullyMigrated,
     "would be created end-to-end",
   ]);
   summaryRows.push([
@@ -1157,8 +1134,8 @@ async function main() {
     "",
   ]);
 
-  writeRows(
-    workbook,
+  await writeRows(
+    output,
     "Summary",
     ["SECTION", "ITEM", "COUNT", "NOTE"],
     summaryRows,
@@ -1167,7 +1144,7 @@ async function main() {
   // ==========================================================================
   // STEP 6 — Save
   // ==========================================================================
-  await workbook.xlsx.writeFile(CONFIG.EXCEL_FILE);
+  await output.save();
 
   const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
 
@@ -1186,7 +1163,7 @@ async function main() {
   console.log(
     `  Remediate skipped (content OK)     : ${contentOkRemediateSkipped.length}`,
   );
-  console.log(`  Fully migrated (would be)          : ${fullyMigrated.length}`);
+  console.log(`  Fully migrated (would be)          : ${fullyMigrated}`);
   console.log(
     `  Content reasons                    : ${JSON.stringify(contentReasonCounts)}`,
   );
@@ -1212,7 +1189,7 @@ async function main() {
   console.log("══════════════════════════════════════════════════════════");
 }
 
-main().catch((err) => {
+withWorkbookOutput(CONFIG.EXCEL_FILE, CONFIG.EXCEL_FILE, main).catch((err) => {
   console.error("Fatal error:", err?.message || err);
   if (err?.stack) console.error(err.stack);
   process.exitCode = 1;

@@ -477,7 +477,8 @@
 //===========================================================================================
 //===========================================================================================
 
-const ExcelJS = require("exceljs");
+const { openWorkbook } = require("./workbook-rows");
+const { withWorkbookOutput, writeReport } = require("./workbook-output");
 const axios = require("axios");
 const https = require("https");
 
@@ -496,7 +497,7 @@ const OUT_OTHER_REMEDIATE = "SkippedRemediate_Other";
 
 // ---------- Config ----------
 const ADMIN_TOKEN =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZWI5NmYyNi00NGZmLTQ0YmMtOTYyNi1iYTg5YWQ0YmIxMGIiLCJpYXQiOjE3OTIzMDE5NzYsImV4cCI6MTc5NDg5Mzk3Nn0.hZrrLdV3st8bOd7JvhmZ8ehfEVtfu9YRB7wCY_Or6H8";
+  process.env.ADMIN_TOKEN;
 
 const ASSET_BASE_URL =
   "https://asset-api-development.secuscope.iranet.net/asset-management/api/v1/admin/asset";
@@ -576,82 +577,13 @@ function extractUserEntityFromResponse(response) {
   );
 }
 
-function replaceSheet(workbook, name) {
-  const existing = workbook.getWorksheet(name);
-  if (existing) workbook.removeWorksheet(existing.id);
-  return workbook.addWorksheet(name);
+function writeIdNumberSheet(output, name, rows, includeReason = false) {
+  const headers = includeReason ? ["Id", "Number", "SkipReason"] : ["Id", "Number"];
+  const widths = headers.map((h) => Math.max(18, h.length + 4));
+  return writeReport(output, name, headers, widths, rows.map((r) =>
+    includeReason ? [r.id, r.number, r.reason] : [r.id, r.number]));
 }
 
-// Write Id / Number (+ optional SkipReason) by explicit cell index
-function writeIdNumberSheet(workbook, sheetName, rows, includeReason = false) {
-  const sheet = replaceSheet(workbook, sheetName);
-
-  const headers = includeReason
-    ? ["Id", "Number", "SkipReason"]
-    : ["Id", "Number"];
-
-  const headerRow = sheet.getRow(1);
-  headers.forEach((h, idx) => {
-    headerRow.getCell(idx + 1).value = h;
-  });
-  headerRow.font = { bold: true };
-
-  sheet.columns = headers.map((h) => ({ width: Math.max(18, h.length + 4) }));
-
-  rows.forEach((r, i) => {
-    const row = sheet.getRow(i + 2);
-    row.getCell(1).value = r.id ?? "";
-    row.getCell(2).value = r.number ?? "";
-    if (includeReason) {
-      row.getCell(3).value = r.reason ?? "";
-    }
-  });
-
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  return sheet;
-}
-
-// Write full source rows (+ optional SkipReason) by explicit cell index
-function writeFullRowsSheet(
-  workbook,
-  sheetName,
-  headerArray,
-  matchedRows,
-  includeReason = false,
-) {
-  const sheet = replaceSheet(workbook, sheetName);
-
-  const finalHeader = includeReason
-    ? [...headerArray, "SkipReason"]
-    : headerArray;
-
-  const headerRow = sheet.getRow(1);
-  finalHeader.forEach((h, idx) => {
-    headerRow.getCell(idx + 1).value = h ?? "";
-  });
-  headerRow.font = { bold: true };
-
-  sheet.columns = finalHeader.map((h) => ({
-    width: Math.max(15, String(h ?? "").length + 2),
-  }));
-
-  matchedRows.forEach((r, i) => {
-    const row = sheet.getRow(i + 2);
-
-    // 1..N: original source columns
-    for (let col = 0; col < headerArray.length; col++) {
-      row.getCell(col + 1).value = r.values[col] ?? "";
-    }
-
-    // N+1: SkipReason (only when includeReason is true)
-    if (includeReason) {
-      row.getCell(headerArray.length + 1).value = r.reason ?? "";
-    }
-  });
-
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  return sheet;
-}
 
 // ---------- APIs ----------
 async function fetchAsset(externalRefId) {
@@ -733,11 +665,10 @@ async function evaluateOtherSkip(item) {
 }
 
 // ---------- Main ----------
-async function main() {
+async function main(output) {
   console.log(`Reading ${INPUT_FILE}...`);
 
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(INPUT_FILE);
+  const workbook = await openWorkbook(INPUT_FILE);
 
   const requestSheet = workbook.getWorksheet(INPUT_SHEET_NAME);
   if (!requestSheet) {
@@ -761,8 +692,9 @@ async function main() {
   const otherReasonsByNumber = new Map(); // number -> Set(reason)
 
   const rows = [];
-  requestSheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber === 1) return;
+  for await (const row of workbook.rows(requestSheet)) {
+    const rowNumber = row.number;
+    if (rowNumber === 1 || !row.hasValues) continue;
     rows.push({
       rowNumber,
       id: row.getCell(1).value,
@@ -774,7 +706,7 @@ async function main() {
       requestState: row.getCell(24).value,
       pentestState: row.getCell(27).value,
     });
-  });
+  }
 
   console.log(`Total data rows: ${rows.length}`);
 
@@ -847,19 +779,19 @@ async function main() {
   }
 
   // ---------- 3) Write SkippedRows_* sheets ----------
-  writeIdNumberSheet(
-    workbook,
+  await writeIdNumberSheet(
+    output,
     OUT_AUDIT_PARENT_ROWS,
     auditParentSkipped,
     false,
   );
-  writeIdNumberSheet(
-    workbook,
+  await writeIdNumberSheet(
+    output,
     OUT_REQUEST_STATE_ROWS,
     requestStateSkipped,
     false,
   );
-  writeIdNumberSheet(workbook, OUT_OTHER_ROWS, otherSkipped, true);
+  await writeIdNumberSheet(output, OUT_OTHER_ROWS, otherSkipped, true);
 
   console.log(
     `\nSheet "${OUT_AUDIT_PARENT_ROWS}" written (${auditParentSkipped.length} rows)`,
@@ -879,14 +811,14 @@ async function main() {
         .map((w) => w.name)
         .join(", ")}`,
     );
-    await workbook.xlsx.writeFile(INPUT_FILE);
+    await output.save();
     console.log(`Workbook saved with skip sheets only.`);
     return;
   }
 
   console.log(`\nReading sheet "${REMEDIATE_SHEET_NAME}"...`);
 
-  const remediateHeaderRow = remediateSheet.getRow(1);
+  const remediateHeaderRow = await workbook.firstRow(remediateSheet);
   const remediateHeaderValues = remediateHeaderRow.values || [];
   let numberColumnIndex = -1;
 
@@ -902,7 +834,7 @@ async function main() {
     console.error(
       `Column "Number" not found in "${REMEDIATE_SHEET_NAME}" header.`,
     );
-    await workbook.xlsx.writeFile(INPUT_FILE);
+    await output.save();
     return;
   }
 
@@ -912,73 +844,32 @@ async function main() {
   );
 
   // ---------- 5) Match Testcase_Remediate rows ----------
-  const auditParentMatches = [];
-  const requestStateMatches = [];
-  const otherMatches = [];
-
-  remediateSheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber === 1) return;
-
-    const numberValue = normalizeNumber(row.getCell(numberColumnIndex).value);
-    if (numberValue === null) return;
-
-    const rowArray = rowValuesToArray(row.values);
-    // Pad to header length so cell-by-cell writes always align
-    while (rowArray.length < headerArray.length) rowArray.push("");
-
-    if (auditParentNumbers.has(numberValue)) {
-      auditParentMatches.push({ values: rowArray });
+  async function writeMatches(name, numbers, includeReason = false) {
+    let count = 0;
+    async function* matches() {
+      for await (const row of workbook.rows(remediateSheet)) {
+        if (row.number === 1 || !row.hasValues) continue;
+        const number = normalizeNumber(row.getCell(numberColumnIndex).value);
+        if (number === null || !numbers.has(number)) continue;
+        const values = rowValuesToArray(row.values).slice(0, headerArray.length);
+        while (values.length < headerArray.length) values.push("");
+        if (includeReason) values.push(Array.from(otherReasonsByNumber.get(number) || []).join(" | "));
+        count++;
+        yield values;
+      }
     }
-    if (requestStateNumbers.has(numberValue)) {
-      requestStateMatches.push({ values: rowArray });
-    }
-    if (otherNumbers.has(numberValue)) {
-      const reasonsSet = otherReasonsByNumber.get(numberValue);
-      const reason = reasonsSet ? Array.from(reasonsSet).join(" | ") : "";
-      otherMatches.push({ values: rowArray, reason });
-    }
-  });
+    const headers = includeReason ? [...headerArray, "SkipReason"] : headerArray;
+    const widths = headers.map((h) => Math.max(15, String(h ?? "").length + 2));
+    await writeReport(output, name, headers, widths, matches());
+    return count;
+  }
 
-  console.log(`\nMatches in "${REMEDIATE_SHEET_NAME}":`);
-  console.log(`  • AuditParent  : ${auditParentMatches.length} rows`);
-  console.log(`  • RequestState : ${requestStateMatches.length} rows`);
-  console.log(`  • Other        : ${otherMatches.length} rows`);
-
-  // ---------- 6) Write SkippedRemediate_* sheets ----------
-  writeFullRowsSheet(
-    workbook,
-    OUT_AUDIT_PARENT_REMEDIATE,
-    headerArray,
-    auditParentMatches,
-    false,
-  );
-  writeFullRowsSheet(
-    workbook,
-    OUT_REQUEST_STATE_REMEDIATE,
-    headerArray,
-    requestStateMatches,
-    false,
-  );
-  writeFullRowsSheet(
-    workbook,
-    OUT_OTHER_REMEDIATE,
-    headerArray,
-    otherMatches,
-    true,
-  );
-
-  console.log(
-    `\nSheet "${OUT_AUDIT_PARENT_REMEDIATE}" written (${auditParentMatches.length} rows)`,
-  );
-  console.log(
-    `Sheet "${OUT_REQUEST_STATE_REMEDIATE}" written (${requestStateMatches.length} rows)`,
-  );
-  console.log(
-    `Sheet "${OUT_OTHER_REMEDIATE}" written (${otherMatches.length} rows, with SkipReason)`,
-  );
+  const auditParentMatches = await writeMatches(OUT_AUDIT_PARENT_REMEDIATE, auditParentNumbers);
+  const requestStateMatches = await writeMatches(OUT_REQUEST_STATE_REMEDIATE, requestStateNumbers);
+  const otherMatches = await writeMatches(OUT_OTHER_REMEDIATE, otherNumbers, true);
 
   // ---------- 7) Save ----------
-  await workbook.xlsx.writeFile(INPUT_FILE);
+  await output.save();
   console.log(`\nWorkbook saved to ${INPUT_FILE}`);
 
   // ---------- Summary ----------
@@ -990,13 +881,13 @@ async function main() {
   console.log(
     `  └ reason breakdown           : ${JSON.stringify(reasonCounts)}`,
   );
-  console.log(`Remediate rows (AuditParent)   : ${auditParentMatches.length}`);
-  console.log(`Remediate rows (RequestState)  : ${requestStateMatches.length}`);
-  console.log(`Remediate rows (Other)         : ${otherMatches.length}`);
+  console.log(`Remediate rows (AuditParent)   : ${auditParentMatches}`);
+  console.log(`Remediate rows (RequestState)  : ${requestStateMatches}`);
+  console.log(`Remediate rows (Other)         : ${otherMatches}`);
   console.log("═════════════════════════════════");
 }
 
-main().catch((err) => {
+withWorkbookOutput(INPUT_FILE, INPUT_FILE, main).catch((err) => {
   console.error("Fatal error:", err?.message || err);
   process.exitCode = 1;
 });
