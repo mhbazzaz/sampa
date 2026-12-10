@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { to: "/event-types", label: "Event types", icon: Tag },
   { to: "/event-categories", label: "Event categories", icon: FolderTree },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/assessments/lookup", label: "Request and layer lookup", icon: ShieldCheck },
   { to: "/health", label: "Health", icon: HeartPulse },
 ];
 

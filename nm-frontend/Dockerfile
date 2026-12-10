@@ -9,6 +9,7 @@ RUN npm ci --legacy-peer-deps
 
 # Copy source and build
 COPY . .
+ARG VITE_SAMPA_API_BASE_URL
 RUN npm run build
 
 # ── Stage 2: serve with nginx ────────────────────────────────────────────────

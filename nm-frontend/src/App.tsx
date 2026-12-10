@@ -1,3 +1,4 @@
+import { RequestLayerLookupPage } from "@/pages/RequestLayerLookupPage";
 import { Layout } from "@/components/Layout";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { DashboardPage } from "@/pages/DashboardPage";
@@ -24,6 +25,7 @@ export function App() {
           <Route path="/event-types" element={<EventTypesPage />} />
           <Route path="/event-categories" element={<EventCategoriesPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/assessments/lookup" element={<RequestLayerLookupPage />} />
           <Route path="/health" element={<HealthPage />} />
         </Route>
       </Routes>

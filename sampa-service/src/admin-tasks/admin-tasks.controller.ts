@@ -1,4 +1,8 @@
-import { Controller, Post, UseGuards } from '@nestjs/common';
+import {
+  RequestLayerLookupDto,
+  RequestLayerLookupService,
+} from './request-layer-lookup.service';
+import { Controller, Get, Query, Post, UseGuards } from '@nestjs/common';
 import { AdminTasksService } from './admin-tasks.service';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminGuard } from 'src/common/guards/admin.guard';
@@ -8,7 +12,19 @@ import { responseGenerator } from 'src/common/helpers/response-generator';
 @UseGuards(AdminGuard)
 @Controller('admin-tasks')
 export class AdminTasksController {
-  constructor(private adminTasksService: AdminTasksService) {}
+  constructor(
+    private adminTasksService: AdminTasksService,
+    private lookup: RequestLayerLookupService,
+  ) {}
+
+  @Get('request-layer-lookup')
+  @ApiOperation({ summary: 'Find current request and layer action owners' })
+  async requestLayerLookup(@Query() query: RequestLayerLookupDto) {
+    return responseGenerator({
+      message: 'successful',
+      data: await this.lookup.find(query),
+    });
+  }
 
   @ApiOperation({ summary: 'Backfill Assets' })
   @Post('backfill-assets')
