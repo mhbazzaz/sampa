@@ -82,9 +82,7 @@ export class FileService {
       digest,
     );
     const savedFile = await this.fileRepository.registerAttachment(
-      uploadPath,
-      name,
-      storagePath,
+      { uploadPath, name, storagePath },
       (attachmentPath) =>
         this.storeAttachment(attachmentPath, storagePath, file.buffer),
     );

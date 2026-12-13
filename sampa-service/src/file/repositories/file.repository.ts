@@ -7,6 +7,12 @@ import { AbstractRepository } from 'src/database/abstract.repository';
 import { Repository } from 'typeorm';
 import { File } from '../entities/file.entity';
 
+interface AttachmentInput {
+  uploadPath: string;
+  name: string;
+  storagePath: string;
+}
+
 @Injectable()
 export class FileRepository extends AbstractRepository<File> {
   constructor(
@@ -18,9 +24,7 @@ export class FileRepository extends AbstractRepository<File> {
   }
 
   async registerAttachment(
-    uploadPath: string,
-    name: string,
-    storagePath: string,
+    { uploadPath, name, storagePath }: AttachmentInput,
     storeContent: (attachmentPath: string) => Promise<void>,
   ) {
     return this.fileRepository.manager.transaction(async (manager) => {
