@@ -16,11 +16,11 @@ import {
   ApiBody,
   ApiConsumes,
   ApiOperation,
+  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { Response } from 'express';
-import * as fs from 'fs';
 import { I18nService } from 'nestjs-i18n';
 import { FileTypes, ProcessEnum } from 'src/common/enums';
 import { ActionEnum } from 'src/common/enums/action.enum';
@@ -218,11 +218,12 @@ export class FileController {
   }
 
   //----------------------------------
-  @ApiOperation({ summary: 'Download A File' })
-  @ApiResponse({
-    status: 200,
-    description: 'File has been downloaded successfully!',
-    type: FileResponseDto,
+  @ApiOperation({
+    summary: 'Download a file by attachment path or referenceId',
+  })
+  @ApiParam({
+    name: 'path',
+    description: 'Upload attachment path or referenceId',
   })
   @UseGuards(AuthorizationGuard)
   @UseGuards(UserGuard)
@@ -230,15 +231,25 @@ export class FileController {
   @SetMetadata(AuthorizationMetaDataEnum.Process, ProcessEnum.AssessmentRequest)
   @Get('download/:path')
   async download(@Param('path') path: string, @Res() res: Response) {
-    const result = await this.fileService.download(path);
-    const encodedFilename = encodeURIComponent(result.originalFilename);
+    return this.sendFile(path, res);
+  }
 
-    res.set({
-      'Content-Type': result.contentType,
-      'Content-Disposition': `attachment; filename=${encodedFilename}`,
+  @UseGuards(AdminGuard)
+  @Get('admin/download/:path')
+  @ApiOperation({ summary: 'Download a file as an admin' })
+  @ApiParam({
+    name: 'path',
+    description: 'Upload attachment path or referenceId',
+  })
+  async downloadAdmin(@Param('path') path: string, @Res() res: Response) {
+    return this.sendFile(path, res);
+  }
+
+  private async sendFile(path: string, res: Response) {
+    const file = await this.fileService.download(path);
+    res.download(file.filePath, file.originalFilename, {
+      headers: { 'Content-Type': file.contentType },
+      dotfiles: 'allow',
     });
-
-    const fileStream = fs.createReadStream(result.filePath);
-    return fileStream.pipe(res);
   }
 }

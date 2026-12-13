@@ -7,15 +7,12 @@ export const multerConfig = {
   dest: 'upload/',
 };
 
-import { randomUUID } from 'crypto';
-
 export const multerOptions = {
   fileFilter: (req: any, file: any, cb: any) => {
     const fileExtension = extname(file.originalname).toLowerCase();
     const expectedMimeType = allowedMimeTypes[fileExtension];
 
     if (expectedMimeType && file.mimetype === expectedMimeType) {
-      file.originalname = `${randomUUID()}${fileExtension}`;
       cb(null, true);
     } else {
       cb(

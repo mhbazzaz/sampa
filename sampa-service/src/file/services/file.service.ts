@@ -4,7 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as fs from 'fs';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { createHash, randomUUID } from 'crypto';
+import { isUUID } from 'class-validator';
 import fromBuffer from 'magic-bytes.js';
 import { I18nService } from 'nestjs-i18n';
 import * as path from 'path';
@@ -35,11 +36,19 @@ export class FileService {
       );
     }
 
-    const fileExtension = Object.keys(allowedMimeTypes).find((ext) =>
-      file.originalname.toLowerCase().endsWith(ext),
-    );
+    // Multer reads ordinary multipart filename bytes as Latin-1.
+    let name = file.originalname;
+    if (/^[\x00-\xff]+$/.test(name)) {
+      const decoded = Buffer.from(name, 'latin1').toString('utf8');
+      if (!decoded.includes('\uFFFD')) name = decoded;
+    }
 
-    if (!fileExtension) {
+    const fileExtension = path.extname(name).toLowerCase();
+    if (
+      !allowedMimeTypes[fileExtension] ||
+      /[\\/\x00-\x1f\x7f]/.test(name) ||
+      Buffer.byteLength(name) > 255
+    ) {
       throw new BadRequestException(
         this.i18nService.t('validation.ERROR_UNSUPPORTED_FILE_EXTENSION'),
       );
@@ -58,22 +67,56 @@ export class FileService {
 
     const uploadPath = this.resolveFilePath(type, multerConfig.dest);
 
-    if (!existsSync(uploadPath)) {
-      mkdirSync(uploadPath, { recursive: true });
+    const digest = createHash('sha256').update(file.buffer).digest('hex');
+    const storagePath = join(
+      process.cwd(),
+      multerConfig.dest,
+      'objects',
+      digest,
+    );
+    const attachmentPath = join(uploadPath, digest, name);
+    const savedFile = await this.fileRepository.registerAttachment(
+      { name, path: attachmentPath, storagePath },
+      () => this.storeContent(storagePath, file.buffer),
+    );
+
+    const {
+      id,
+      name: filename,
+      path: savedPath,
+      createdAt,
+      updatedAt,
+      deletedAt,
+      _v,
+    } = savedFile;
+    return {
+      id,
+      referenceId: id,
+      name: filename,
+      path: savedPath,
+      createdAt,
+      updatedAt,
+      deletedAt,
+      _v,
+    };
+  }
+
+  private async storeContent(storagePath: string, buffer: Buffer) {
+    try {
+      await fs.promises.access(storagePath);
+      return;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
     }
 
-    const filePath = join(uploadPath, file.originalname);
-
-    writeFileSync(filePath, file.buffer);
-
-    const request = {
-      name: file.originalname,
-      path: filePath,
-    };
-
-    const savedFile = await this.fileRepository.save(request);
-
-    return savedFile;
+    await fs.promises.mkdir(path.dirname(storagePath), { recursive: true });
+    const temporaryPath = storagePath + '.' + randomUUID();
+    try {
+      await fs.promises.writeFile(temporaryPath, buffer, { flag: 'wx' });
+      await fs.promises.rename(temporaryPath, storagePath);
+    } finally {
+      await fs.promises.rm(temporaryPath, { force: true });
+    }
   }
 
   private resolveFilePath(type: FileTypes, uploadDir: string): string {
@@ -88,9 +131,9 @@ export class FileService {
 
   //------------------------------
   async download(fileAddress: string) {
-    const foundFile = await this.fileRepository.findOneBy({
-      path: fileAddress,
-    });
+    const foundFile = await this.fileRepository.findOneBy(
+      isUUID(fileAddress) ? { id: fileAddress } : { path: fileAddress },
+    );
 
     if (!foundFile)
       throw new NotFoundException(
@@ -99,20 +142,11 @@ export class FileService {
         }),
       );
 
-    const filePath = foundFile.path;
-    const fileExtension = path.extname(filePath).toLowerCase();
-
-    const contentType =
-      allowedMimeTypes[fileExtension] ?? 'application/octet-stream';
-
-    const fileBuffer = readFileSync(filePath);
-    const originalFilename = path.basename(filePath);
-
+    const extension = path.extname(foundFile.name).toLowerCase();
     return {
-      fileBuffer,
-      originalFilename,
-      contentType,
-      filePath,
+      originalFilename: foundFile.name,
+      contentType: allowedMimeTypes[extension] ?? 'application/octet-stream',
+      filePath: foundFile.storagePath ?? foundFile.path,
     };
   }
 
