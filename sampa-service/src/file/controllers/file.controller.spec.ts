@@ -27,22 +27,14 @@ describe('File uploads and downloads', () => {
     id: string;
     name: string;
     path: string;
-    storagePath: string | null;
+    storagePath?: string | null;
   };
   const files: Record[] = [];
   const repository = {
-    manager: {
-      transaction: (run: (manager: object) => Promise<unknown>) =>
-        run({ query: jest.fn(), getRepository: () => repository }),
-    },
-    findBy: ({ name, storagePath }: Partial<Record>) =>
-      files.filter(
-        (file) => file.name === name && file.storagePath === storagePath,
-      ),
-    save: (file: Record) => {
+    save: jest.fn(async (file: Record) => {
       files.push(file);
       return file;
-    },
+    }),
     findOneBy: ({ id, path }: Partial<Record>) =>
       files.find((file) => file.id === id || file.path === path),
   };
@@ -113,31 +105,28 @@ describe('File uploads and downloads', () => {
     }
   });
 
-  it('stores identical content once and preserves each attachment label', async () => {
-    const directory = join(root, 'upload', 'objects');
-    const before = await readdir(directory).catch(() => []);
+  it('saves concurrent identical uploads as independent files', async () => {
     const bytes = Buffer.from('%PDF-1.4 identical');
-    const first = await upload('', bytes).expect(201);
-    const retry = await upload('', bytes).expect(201);
-    const renamed = await upload('admin/', bytes, 'copy.pdf').expect(201);
-    expect(first.body.data.path).toBe(retry.body.data.path);
-    expect(first.body.data.id).toBe(retry.body.data.id);
-    expect(first.body.data.storagePath).toBeUndefined();
-    expect(basename(renamed.body.data.path)).toBe('copy.pdf');
-    expect(await readdir(directory)).toHaveLength(before.length + 1);
-    const original = await stat(first.body.data.path);
-    const alias = await stat(renamed.body.data.path);
-    expect(alias.dev).toBe(original.dev);
-    expect(alias.ino).toBe(original.ino);
-    await rm(first.body.data.path);
-    const restored = await upload('', bytes).expect(201);
-    expect(restored.body.data.path).toBe(first.body.data.path);
-    expect(await readFile(restored.body.data.path)).toEqual(bytes);
-    const result = await request(app.getHttpServer())
-      .get('/file/admin/download/' + encodeURIComponent(renamed.body.data.path))
-      .expect(200);
-    expect(result.body).toEqual(bytes);
-    expect(result.headers['content-disposition']).toContain('copy.pdf');
+    const [first, second] = await Promise.all([
+      upload('', bytes).expect(201),
+      upload('admin/', bytes).expect(201),
+    ]);
+    expect(first.body.data.id).not.toBe(second.body.data.id);
+    for (const { body } of [first, second]) {
+      expect(basename(dirname(body.data.path))).toBe(body.data.id);
+      expect((await stat(body.data.path)).nlink).toBe(1);
+      expect(await readFile(body.data.path)).toEqual(bytes);
+    }
+    expect(await readdir(join(root, 'upload'))).not.toContain('objects');
+  });
+
+  it('removes the new UUID folder if saving the record fails', async () => {
+    repository.save.mockRejectedValueOnce(new Error('save failed'));
+    await upload('', Buffer.from('%PDF-1.4 failed')).expect(500);
+    const file = repository.save.mock.calls.at(-1)![0];
+    await expect(stat(dirname(file.path))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
   });
 
   it('downloads older records directly from their original path', async () => {

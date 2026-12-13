@@ -13,6 +13,7 @@ export class File extends AbstractEntity<File> {
   @Column()
   path: string;
 
+  // Older attachments can point to shared content outside their display path.
   @Column({ type: 'varchar', nullable: true })
   storagePath: string | null;
 }

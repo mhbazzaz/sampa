@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as fs from 'fs';
-import { createHash, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 import { isUUID } from 'class-validator';
 import fromBuffer from 'magic-bytes.js';
 import { I18nService } from 'nestjs-i18n';
@@ -74,77 +74,29 @@ export class FileService {
 
     const uploadPath = this.resolveFilePath(type, multerConfig.dest);
 
-    const digest = createHash('sha256').update(file.buffer).digest('hex');
-    const storagePath = join(
-      process.cwd(),
-      multerConfig.dest,
-      'objects',
-      digest,
-    );
-    const savedFile = await this.fileRepository.registerAttachment(
-      { uploadPath, name, storagePath },
-      (attachmentPath) =>
-        this.storeAttachment(attachmentPath, storagePath, file.buffer),
-    );
+    const id = randomUUID();
+    const directory = join(uploadPath, id);
+    const filePath = join(directory, name);
+    await fs.promises.mkdir(uploadPath, { recursive: true });
+    await fs.promises.mkdir(directory);
 
-    const {
-      id,
-      name: filename,
-      path: savedPath,
-      createdAt,
-      updatedAt,
-      deletedAt,
-      _v,
-    } = savedFile;
-    return {
-      id,
-      referenceId: id,
-      name: filename,
-      path: savedPath,
-      createdAt,
-      updatedAt,
-      deletedAt,
-      _v,
-    };
-  }
-
-  private async storeAttachment(
-    attachmentPath: string,
-    storagePath: string,
-    buffer: Buffer,
-  ) {
-    await this.storeContent(storagePath, buffer);
-    const directory = path.dirname(attachmentPath);
-    const created = await fs.promises.mkdir(directory, { recursive: true });
     try {
-      // Both entries share the same bytes on the upload volume.
-      await fs.promises.link(storagePath, attachmentPath);
+      await fs.promises.writeFile(filePath, file.buffer, { flag: 'wx' });
+      const { createdAt, updatedAt, deletedAt, _v } =
+        await this.fileRepository.save({ id, name, path: filePath });
+      return {
+        id,
+        referenceId: id,
+        name,
+        path: filePath,
+        createdAt,
+        updatedAt,
+        deletedAt,
+        _v,
+      };
     } catch (error) {
-      if (error.code === 'EEXIST') {
-        const source = await fs.promises.stat(storagePath);
-        const target = await fs.promises.lstat(attachmentPath);
-        if (source.dev === target.dev && source.ino === target.ino) return;
-      }
-      if (created) await fs.promises.rmdir(directory).catch(() => undefined);
+      await fs.promises.rm(directory, { recursive: true, force: true });
       throw error;
-    }
-  }
-
-  private async storeContent(storagePath: string, buffer: Buffer) {
-    try {
-      await fs.promises.access(storagePath);
-      return;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-
-    await fs.promises.mkdir(path.dirname(storagePath), { recursive: true });
-    const temporaryPath = storagePath + '.' + randomUUID();
-    try {
-      await fs.promises.writeFile(temporaryPath, buffer, { flag: 'wx' });
-      await fs.promises.rename(temporaryPath, storagePath);
-    } finally {
-      await fs.promises.rm(temporaryPath, { force: true });
     }
   }
 
