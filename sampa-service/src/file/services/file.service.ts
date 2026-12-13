@@ -6,7 +6,6 @@ import {
 import * as fs from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import { isUUID } from 'class-validator';
-import * as JSZip from 'jszip';
 import fromBuffer from 'magic-bytes.js';
 import { I18nService } from 'nestjs-i18n';
 import * as path from 'path';
@@ -57,15 +56,15 @@ export class FileService {
 
     const expectedMimeType = allowedMimeTypes[fileExtension];
 
-    const detectedTypes = fromBuffer(file.buffer);
-    const detectedType = detectedTypes[0]?.mime ?? null;
-
+    const detectedType = fromBuffer(file.buffer)[0]?.mime;
+    // Check XLSX markers directly in the original bytes without opening the file.
     const validType =
       fileExtension === '.xlsx'
-        ? detectedTypes.some(
-            (type) =>
-              type.mime === 'application/zip' || type.mime === expectedMimeType,
-          ) && (await this.isWorkbook(file.buffer))
+        ? (detectedType === 'application/zip' ||
+            detectedType === expectedMimeType) &&
+          file.buffer.includes('[Content_Types].xml') &&
+          file.buffer.includes('xl/workbook.xml') &&
+          !file.buffer.includes('xl/vbaProject.bin')
         : detectedType === expectedMimeType;
     if (!validType) {
       throw new BadRequestException(
@@ -109,20 +108,6 @@ export class FileService {
       deletedAt,
       _v,
     };
-  }
-
-  private async isWorkbook(buffer: Buffer) {
-    // Inspect the ZIP directory without expanding the uploaded workbook.
-    try {
-      const archive = await JSZip.loadAsync(buffer);
-      return Boolean(
-        archive.file('[Content_Types].xml') &&
-        archive.file('xl/workbook.xml') &&
-        !archive.file('xl/vbaProject.bin'),
-      );
-    } catch {
-      return false;
-    }
   }
 
   private async storeAttachment(

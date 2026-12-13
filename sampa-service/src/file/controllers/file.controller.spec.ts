@@ -1,6 +1,5 @@
 import { randomUUID } from 'crypto';
 import { Workbook } from 'exceljs';
-import * as JSZip from 'jszip';
 import { INestApplication } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { File } from '../entities/file.entity';
@@ -158,7 +157,7 @@ describe('File uploads and downloads', () => {
     lookup.mockRestore();
   });
 
-  it('saves a real workbook under the reference UUID and rejects renamed ZIPs', async () => {
+  it('saves and downloads the original workbook byte for byte', async () => {
     const filename = 'assessment-report (4) (1) (1).xlsx';
     const workbook = new Workbook();
     workbook.addWorksheet('Report').addRow(['assessment']);
@@ -174,12 +173,20 @@ describe('File uploads and downloads', () => {
       ),
     );
     expect(await readFile(path)).toEqual(content);
-    const zip = new JSZip().file('example.txt', 'test');
-    await upload(
-      '',
-      await zip.generateAsync({ type: 'nodebuffer' }),
-      filename,
-    ).expect(400);
+    const download = await request(app.getHttpServer())
+      .get('/file/download/' + encodeURIComponent(path))
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+        res.on('error', done);
+      })
+      .expect(200);
+    expect(download.body).toEqual(content);
+    const emptyArchive = Buffer.alloc(22);
+    emptyArchive.writeUInt32LE(0x06054b50);
+    await upload('', emptyArchive, filename).expect(400);
   });
 
   it('downloads Excel attachments with encoded, raw or merged slashes', async () => {
