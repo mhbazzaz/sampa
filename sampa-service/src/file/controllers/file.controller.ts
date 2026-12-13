@@ -229,13 +229,13 @@ export class FileController {
   @UseGuards(UserGuard)
   @SetMetadata(AuthorizationMetaDataEnum.Action, ActionEnum.Download)
   @SetMetadata(AuthorizationMetaDataEnum.Process, ProcessEnum.AssessmentRequest)
-  @Get('download/:path')
+  @Get('download/:path(.+)')
   async download(@Param('path') path: string, @Res() res: Response) {
     return this.sendFile(path, res);
   }
 
   @UseGuards(AdminGuard)
-  @Get('admin/download/:path')
+  @Get('admin/download/:path(.+)')
   @ApiOperation({ summary: 'Download a file as an admin' })
   @ApiParam({
     name: 'path',

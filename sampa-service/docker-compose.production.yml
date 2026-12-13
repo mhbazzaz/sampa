@@ -58,6 +58,7 @@ services:
         max-size: 5m
     volumes:
       - ./files:/app/files
+      - ./upload:/app/upload
     networks:
       - main-network
       - sampa

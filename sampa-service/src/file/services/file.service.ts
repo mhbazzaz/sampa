@@ -6,6 +6,7 @@ import {
 import * as fs from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import { isUUID } from 'class-validator';
+import * as JSZip from 'jszip';
 import fromBuffer from 'magic-bytes.js';
 import { I18nService } from 'nestjs-i18n';
 import * as path from 'path';
@@ -59,7 +60,14 @@ export class FileService {
     const detectedTypes = fromBuffer(file.buffer);
     const detectedType = detectedTypes[0]?.mime ?? null;
 
-    if (!detectedType || detectedType !== expectedMimeType) {
+    const validType =
+      fileExtension === '.xlsx'
+        ? detectedTypes.some(
+            (type) =>
+              type.mime === 'application/zip' || type.mime === expectedMimeType,
+          ) && (await this.isWorkbook(file.buffer))
+        : detectedType === expectedMimeType;
+    if (!validType) {
       throw new BadRequestException(
         this.i18nService.t('validation.ERROR_UNSUPPORTED_FILE_EXTENSION'),
       );
@@ -74,10 +82,12 @@ export class FileService {
       'objects',
       digest,
     );
-    const attachmentPath = join(uploadPath, digest, name);
     const savedFile = await this.fileRepository.registerAttachment(
-      { name, path: attachmentPath, storagePath },
-      () => this.storeContent(storagePath, file.buffer),
+      uploadPath,
+      name,
+      storagePath,
+      (attachmentPath) =>
+        this.storeAttachment(attachmentPath, storagePath, file.buffer),
     );
 
     const {
@@ -99,6 +109,42 @@ export class FileService {
       deletedAt,
       _v,
     };
+  }
+
+  private async isWorkbook(buffer: Buffer) {
+    // Inspect the ZIP directory without expanding the uploaded workbook.
+    try {
+      const archive = await JSZip.loadAsync(buffer);
+      return Boolean(
+        archive.file('[Content_Types].xml') &&
+        archive.file('xl/workbook.xml') &&
+        !archive.file('xl/vbaProject.bin'),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private async storeAttachment(
+    attachmentPath: string,
+    storagePath: string,
+    buffer: Buffer,
+  ) {
+    await this.storeContent(storagePath, buffer);
+    const directory = path.dirname(attachmentPath);
+    const created = await fs.promises.mkdir(directory, { recursive: true });
+    try {
+      // Both entries share the same bytes on the upload volume.
+      await fs.promises.link(storagePath, attachmentPath);
+    } catch (error) {
+      if (error.code === 'EEXIST') {
+        const source = await fs.promises.stat(storagePath);
+        const target = await fs.promises.lstat(attachmentPath);
+        if (source.dev === target.dev && source.ino === target.ino) return;
+      }
+      if (created) await fs.promises.rmdir(directory).catch(() => undefined);
+      throw error;
+    }
   }
 
   private async storeContent(storagePath: string, buffer: Buffer) {
@@ -131,9 +177,22 @@ export class FileService {
 
   //------------------------------
   async download(fileAddress: string) {
-    const foundFile = await this.fileRepository.findOneBy(
-      isUUID(fileAddress) ? { id: fileAddress } : { path: fileAddress },
+    const byId = isUUID(fileAddress);
+    let foundFile = await this.fileRepository.findOneBy(
+      byId ? { id: fileAddress } : { path: fileAddress },
     );
+
+    // A reverse proxy may merge /download//app/... into /download/app/...
+    if (
+      !foundFile &&
+      !byId &&
+      !fileAddress.startsWith('/') &&
+      fileAddress.includes('/')
+    ) {
+      foundFile = await this.fileRepository.findOneBy({
+        path: '/' + fileAddress,
+      });
+    }
 
     if (!foundFile)
       throw new NotFoundException(
@@ -142,11 +201,16 @@ export class FileService {
         }),
       );
 
+    // Older records have a logical hash path and only the object exists.
+    const hasUuidDirectory =
+      path.basename(path.dirname(foundFile.path)) === foundFile.id;
     const extension = path.extname(foundFile.name).toLowerCase();
     return {
       originalFilename: foundFile.name,
       contentType: allowedMimeTypes[extension] ?? 'application/octet-stream',
-      filePath: foundFile.storagePath ?? foundFile.path,
+      filePath: hasUuidDirectory
+        ? foundFile.path
+        : (foundFile.storagePath ?? foundFile.path),
     };
   }
 

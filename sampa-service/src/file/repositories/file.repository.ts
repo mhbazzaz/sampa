@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
+import { join } from 'path';
 import { I18nService } from 'nestjs-i18n';
 import { AbstractRepository } from 'src/database/abstract.repository';
 import { Repository } from 'typeorm';
@@ -16,19 +18,32 @@ export class FileRepository extends AbstractRepository<File> {
   }
 
   async registerAttachment(
-    file: Pick<File, 'name' | 'path' | 'storagePath'>,
-    storeContent: () => Promise<void>,
+    uploadPath: string,
+    name: string,
+    storagePath: string,
+    storeContent: (attachmentPath: string) => Promise<void>,
   ) {
     return this.fileRepository.manager.transaction(async (manager) => {
       // Serialize uploads of the same bytes across all application instances.
       await manager.query(
         'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-        [file.storagePath],
+        [storagePath],
       );
       const files = manager.getRepository(File);
-      const existing = await files.findOneBy({ path: file.path });
-      const record = existing ?? (await files.save(file));
-      await storeContent();
+      const matches = await files.findBy({ name, storagePath });
+      let record = matches.find(
+        (file) => file.path === join(uploadPath, file.id, name),
+      );
+      if (!record) {
+        const id = randomUUID();
+        record = await files.save({
+          id,
+          name,
+          path: join(uploadPath, id, name),
+          storagePath,
+        });
+      }
+      await storeContent(record.path);
       return record;
     });
   }

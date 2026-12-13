@@ -1,10 +1,14 @@
 import { randomUUID } from 'crypto';
+import { Workbook } from 'exceljs';
+import * as JSZip from 'jszip';
 import { INestApplication } from '@nestjs/common';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { File } from '../entities/file.entity';
 import { Test } from '@nestjs/testing';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
 import { I18nService } from 'nestjs-i18n';
 import { tmpdir } from 'os';
-import { basename, join } from 'path';
+import { basename, dirname, join } from 'path';
 import { AdminGuard } from 'src/common/guards/admin.guard';
 import { AuthorizationGuard } from 'src/common/guards/authorization.guard';
 import { UserGuard } from 'src/common/guards/user.guard';
@@ -28,17 +32,18 @@ describe('File uploads and downloads', () => {
   };
   const files: Record[] = [];
   const repository = {
-    registerAttachment: jest.fn(
-      async (file: Omit<Record, 'id'>, store: () => Promise<void>) => {
-        const row = files.find((item) => item.path === file.path) ?? {
-          ...file,
-          id: randomUUID(),
-        };
-        if (!files.includes(row)) files.push(row);
-        await store();
-        return row;
-      },
-    ),
+    manager: {
+      transaction: (run: (manager: object) => Promise<unknown>) =>
+        run({ query: jest.fn(), getRepository: () => repository }),
+    },
+    findBy: ({ name, storagePath }: Partial<Record>) =>
+      files.filter(
+        (file) => file.name === name && file.storagePath === storagePath,
+      ),
+    save: (file: Record) => {
+      files.push(file);
+      return file;
+    },
     findOneBy: ({ id, path }: Partial<Record>) =>
       files.find((file) => file.id === id || file.path === path),
   };
@@ -49,7 +54,8 @@ describe('File uploads and downloads', () => {
       controllers: [FileController],
       providers: [
         FileService,
-        { provide: FileRepository, useValue: repository },
+        FileRepository,
+        { provide: getRepositoryToken(File), useValue: repository },
         { provide: I18nService, useValue: { t: (key: string) => key } },
       ],
     });
@@ -92,7 +98,9 @@ describe('File uploads and downloads', () => {
       const file = files.find((row) => row.id === id)!;
       expect(path).toBe(file.path);
       expect(basename(file.path)).toBe(name);
-      expect(await readFile(file.storagePath!)).toEqual(contents[index]);
+      expect(basename(dirname(file.path))).toBe(referenceId);
+      expect(await readdir(dirname(file.path))).toEqual([name]);
+      expect(await readFile(file.path)).toEqual(contents[index]);
       for (const key of [referenceId, encodeURIComponent(path)]) {
         const result = await request(app.getHttpServer())
           .get('/file/' + scope + 'download/' + key)
@@ -118,6 +126,14 @@ describe('File uploads and downloads', () => {
     expect(first.body.data.storagePath).toBeUndefined();
     expect(basename(renamed.body.data.path)).toBe('copy.pdf');
     expect(await readdir(directory)).toHaveLength(before.length + 1);
+    const original = await stat(first.body.data.path);
+    const alias = await stat(renamed.body.data.path);
+    expect(alias.dev).toBe(original.dev);
+    expect(alias.ino).toBe(original.ino);
+    await rm(first.body.data.path);
+    const restored = await upload('', bytes).expect(201);
+    expect(restored.body.data.path).toBe(first.body.data.path);
+    expect(await readFile(restored.body.data.path)).toEqual(bytes);
     const result = await request(app.getHttpServer())
       .get('/file/admin/download/' + encodeURIComponent(renamed.body.data.path))
       .expect(200);
@@ -140,6 +156,51 @@ describe('File uploads and downloads', () => {
       .expect(200);
     expect(response.body).toEqual(bytes);
     lookup.mockRestore();
+  });
+
+  it('saves a real workbook under the reference UUID and rejects renamed ZIPs', async () => {
+    const filename = 'assessment-report (4) (1) (1).xlsx';
+    const workbook = new Workbook();
+    workbook.addWorksheet('Report').addRow(['assessment']);
+    const content = Buffer.from(await workbook.xlsx.writeBuffer());
+    const response = await upload('admin/', content, filename).expect(201);
+    const { path, referenceId } = response.body.data;
+    expect(path).toBe(
+      join(
+        root,
+        'upload/files/test-case/content/attachments',
+        referenceId,
+        filename,
+      ),
+    );
+    expect(await readFile(path)).toEqual(content);
+    const zip = new JSZip().file('example.txt', 'test');
+    await upload(
+      '',
+      await zip.generateAsync({ type: 'nodebuffer' }),
+      filename,
+    ).expect(400);
+  });
+
+  it('downloads Excel attachments with encoded, raw or merged slashes', async () => {
+    const filename = 'assessment-report (4) (1) (1).xlsx';
+    const path =
+      '/app/upload/files/test-case/content/attachments/' +
+      'f34e6e34fd63ceb948e78a41f33248596823af1aa8aabffe1a29b35e8e1dd3e9/' +
+      filename;
+    const storagePath = join(root, 'excel-object');
+    await writeFile(storagePath, 'test workbook');
+    files.push({ id: randomUUID(), name: filename, path, storagePath });
+
+    for (const route of ['/file/download/', '/file/admin/download/']) {
+      for (const key of [encodeURIComponent(path), path, path.slice(1)]) {
+        const response = await request(app.getHttpServer())
+          .get(route + key)
+          .expect(200);
+        expect(response.headers['content-disposition']).toContain(filename);
+        expect(response.headers['content-length']).toBe('13');
+      }
+    }
   });
 
   it('rejects invalid content and unknown references', async () => {
