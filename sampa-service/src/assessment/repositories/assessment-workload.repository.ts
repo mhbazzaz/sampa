@@ -18,7 +18,7 @@ interface WorkloadAction {
   count: number;
   firstActionAt: string;
   lastActionAt: string;
-  elapsedHours: number;
+  elapsedMinutes: number;
 }
 
 interface WorkloadLayer {
@@ -30,14 +30,14 @@ interface WorkloadLayer {
   lastActivityAt: string | null;
   activityCount: number;
   actionCount: number;
-  elapsedHours: number;
+  elapsedMinutes: number;
   actions: WorkloadAction[];
   periods: {
     receivedAt: string;
     completedAt: string;
     receivedAction: string | null;
     completedAction: string;
-    elapsedHours: number;
+    elapsedMinutes: number;
   }[];
 }
 
@@ -52,7 +52,7 @@ interface WorkloadMember {
     layersWithoutActivity: number;
     activityCount: number;
     actionCount: number;
-    elapsedHours: number;
+    elapsedMinutes: number;
     firstActivityAt: string | null;
     lastActivityAt: string | null;
   };
@@ -69,7 +69,7 @@ export interface WorkloadReport {
 }
 
 type LayerRow = Omit<WorkloadLayer, 'actionCount' | 'actions'> & {
-  actions: Omit<WorkloadAction, 'elapsedHours'>[];
+  actions: Omit<WorkloadAction, 'elapsedMinutes'>[];
   requestId: string;
   requestNumber: string;
 };
@@ -81,7 +81,7 @@ interface MemberRow extends Pick<
   layers: LayerRow[];
   firstActivityAt: string | null;
   lastActivityAt: string | null;
-  elapsedHours: number;
+  elapsedMinutes: number;
 }
 
 @Injectable()
@@ -148,7 +148,7 @@ export class AssessmentWorkloadRepository {
       .select('item."memberId"', 'memberId')
       .addSelect('MIN(item."firstActivityAt")', 'firstActivityAt')
       .addSelect('MAX(item."lastActivityAt")', 'lastActivityAt')
-      .addSelect('SUM(item."elapsedHours")', 'elapsedHours')
+      .addSelect('SUM(item."elapsedMinutes")', 'elapsedMinutes')
       .groupBy('item."memberId"')
       .orderBy('MAX(item."lastActivityAt")', 'DESC', 'NULLS LAST')
       .addOrderBy('item."memberId"')
@@ -171,7 +171,7 @@ export class AssessmentWorkloadRepository {
         'layers',
       )
       .groupBy(
-        'item."firstName", item."lastName", page."memberId", page."firstActivityAt", page."lastActivityAt", page."elapsedHours"',
+        'item."firstName", item."lastName", page."memberId", page."firstActivityAt", page."lastActivityAt", page."elapsedMinutes"',
       );
   }
 
@@ -294,8 +294,8 @@ export class AssessmentWorkloadRepository {
         `ROUND(EXTRACT(EPOCH FROM
           LEAST(h."completedAt", CAST(:to AS timestamptz)) -
           GREATEST(h."receivedAt", CAST(:from AS timestamptz))
-        )::numeric / 3600, 6)`,
-        'elapsedHours',
+        )::numeric / 60, 6)`,
+        'elapsedMinutes',
       );
     if (filters.from) query.andWhere('h."completedAt" >= :from');
     if (filters.to) query.andWhere('h."receivedAt" < :to');
@@ -339,7 +339,7 @@ export class AssessmentWorkloadRepository {
       .subQuery()
       .from('periods', 'p')
       .select('p."memberId", p."layerId"')
-      .addSelect('SUM(p."elapsedHours")', 'elapsedHours')
+      .addSelect('SUM(p."elapsedMinutes")', 'elapsedMinutes')
       .addSelect(
         `jsonb_agg(to_jsonb(p) - 'memberId' - 'layerId' ORDER BY p."receivedAt")`,
         'periods',
@@ -353,20 +353,20 @@ export class AssessmentWorkloadRepository {
       )
       .leftJoin(
         () => credit,
-        'hours',
-        'hours."memberId" = a."memberId" AND hours."layerId" = a."layerId"',
+        'minutes',
+        'minutes."memberId" = a."memberId" AND minutes."layerId" = a."layerId"',
       )
       .select('a.*, events."firstActivityAt", events."lastActivityAt"')
       .addSelect('COALESCE(events."activityCount",0)', 'activityCount')
       .addSelect("COALESCE(events.actions,'[]')", 'actions')
-      .addSelect("COALESCE(hours.periods,'[]')", 'periods')
-      .addSelect('COALESCE(hours."elapsedHours",0)', 'elapsedHours')
+      .addSelect("COALESCE(minutes.periods,'[]')", 'periods')
+      .addSelect('COALESCE(minutes."elapsedMinutes",0)', 'elapsedMinutes')
       .addSelect(
         'MAX(events."lastActivityAt") OVER (PARTITION BY a."memberId", a."requestId")',
         'requestLatest',
       );
     if (filters.from || filters.to)
-      query.where('events."activityCount" > 0 OR hours."elapsedHours" > 0');
+      query.where('events."activityCount" > 0 OR minutes."elapsedMinutes" > 0');
     return query;
   }
 
@@ -387,7 +387,7 @@ export class AssessmentWorkloadRepository {
       request.layers.push({
         ...layer,
         actionCount: count,
-        actions: this.actionHours(actions, layer.periods),
+        actions: this.actionMinutes(actions, layer.periods),
       });
       requests.set(requestId, request);
       if (item.activityCount) layersWithActivity++;
@@ -406,29 +406,29 @@ export class AssessmentWorkloadRepository {
         layersWithoutActivity: row.layers.length - layersWithActivity,
         activityCount,
         actionCount,
-        elapsedHours: row.elapsedHours,
+        elapsedMinutes: row.elapsedMinutes,
         firstActivityAt: row.firstActivityAt,
         lastActivityAt: row.lastActivityAt,
       },
     };
   }
 
-  private actionHours(
+  private actionMinutes(
     actions: LayerRow['actions'],
     periods: WorkloadLayer['periods'],
   ): WorkloadAction[] {
     // Sum integer millionths to match the six decimal places of each period.
-    const hours = new Map<string, number>();
+    const minutes = new Map<string, number>();
     for (const period of periods) {
       const key = period.completedAction;
-      hours.set(
+      minutes.set(
         key,
-        (hours.get(key) ?? 0) + Math.round(period.elapsedHours * 1e6),
+        (minutes.get(key) ?? 0) + Math.round(period.elapsedMinutes * 1e6),
       );
     }
     return actions.map((action) => ({
       ...action,
-      elapsedHours: (hours.get(action.action) ?? 0) / 1e6,
+      elapsedMinutes: (minutes.get(action.action) ?? 0) / 1e6,
     }));
   }
 }

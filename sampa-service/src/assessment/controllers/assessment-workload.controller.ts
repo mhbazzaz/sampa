@@ -31,7 +31,7 @@ export class AssessmentWorkloadController {
   @ApiOperation({
     summary: 'Get workload and activity analytics grouped by assessor',
     description:
-      'Successful actions are counted by timestamp. Only the assigned auditor who hands a layer off receives its calendar hours. Completed periods retain their original timestamps, with hours limited to the requested window. Open periods contribute zero. Member totals sum the credited layer hours.',
+      'Successful actions are counted by timestamp. Only the assigned auditor who hands off a layer receives credit. elapsedMinutes counts the portion of each completed period within the requested window, preserving the original timestamps. Open periods contribute zero. Member totals sum the credited layer minutes.',
   })
   @SetMetadata(AuthorizationMetaDataEnum.Action, [ActionEnum.ReadForTeam])
   @SetMetadata(AuthorizationMetaDataEnum.Process, ProcessEnum.AssessmentLayer)
