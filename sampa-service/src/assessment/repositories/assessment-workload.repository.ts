@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ActionLog } from 'src/action-log/entities/action-log.entity';
 import { ActionLogStatusEnum } from 'src/common/enums/action-log.enum';
 import { LayerStates } from 'src/common/enums/layer-states.enum';
 import { RequestStates } from 'src/common/enums/request-states.enum';
 import { DataSource } from 'typeorm';
 import { AssessmentWorkloadFilterDto } from '../dto/input/assessment-workload-filter.dto';
+import { AssessmentTeam } from '../entities/assessment-team.entity';
 
 interface WorkloadViewer {
   memberId: string;
@@ -66,6 +68,22 @@ export interface WorkloadReport {
   count: number;
 }
 
+type LayerRow = Omit<WorkloadLayer, 'actionCount' | 'actions'> & {
+  actions: Omit<WorkloadAction, 'elapsedHours'>[];
+  requestId: string;
+  requestNumber: string;
+};
+
+interface MemberRow extends Pick<
+  WorkloadMember,
+  'memberId' | 'firstName' | 'lastName'
+> {
+  layers: LayerRow[];
+  firstActivityAt: string | null;
+  lastActivityAt: string | null;
+  elapsedHours: number;
+}
+
 @Injectable()
 export class AssessmentWorkloadRepository {
   constructor(private readonly dataSource: DataSource) {}
@@ -74,216 +92,343 @@ export class AssessmentWorkloadRepository {
     viewer: WorkloadViewer,
     filters: AssessmentWorkloadFilterDto,
   ): Promise<WorkloadReport> {
-    const [report] = await this.dataSource.query<
-      Array<WorkloadReport & { invalidRange: boolean }>
-    >(
-      `
-      WITH assignments AS (
-        SELECT team."memberId", team."assessmentLayerId", MIN(team."createdAt") AS "assignedAt"
-        FROM assessment_team team
-        WHERE team."deletedAt" IS NULL AND team."isMember" AND NOT team."isLead" AND NOT team."isSAM"
-          AND team."memberId" <> $1
-          AND ($6::uuid IS NULL OR team."memberId" = $6)
-          AND EXISTS (
-            SELECT 1
-            FROM assessment_team manager
-            WHERE manager."assessmentLayerId" = team."assessmentLayerId"
-              AND manager."memberId" = $1 AND manager."deletedAt" IS NULL
-              AND (($2::boolean AND manager."isSAM") OR ($3::boolean AND manager."isLead"))
-          )
-        GROUP BY team."memberId", team."assessmentLayerId"
-      ),
-      -- Keep all actors and both sides of the report window until handoffs are paired.
-      handoffs AS (
-        SELECT log.id, log."assessmentRequestId", log."assessmentLayerId", log."userId",
-               log.action, log."createdAt", following.name AS "nextState", following.name = ANY($13::text[]) AS incoming
-        FROM action_log log
-        JOIN state prior ON prior.id = log."assessmentLayerCurrentStateId"
-        JOIN state following ON following.id = log."assessmentLayerNextStateId"
-        WHERE log."deletedAt" IS NULL AND log.status = $10
-          AND log."assessmentLayerId" IN (SELECT "assessmentLayerId" FROM assignments)
-          AND ($7::uuid IS NULL OR log."assessmentRequestId" = $7)
-          AND (prior.name = ANY($13::text[])) <> (following.name = ANY($13::text[]))
-
-      ),
-      paired AS (
-        SELECT handoffs.*,
-               LAG(incoming) OVER timeline AS "wasIncoming",
-               LAG("createdAt") OVER timeline AS "receivedAt",
-               LAG(action) OVER timeline AS "receivedAction"
-        FROM handoffs
-        WINDOW timeline AS (
-          PARTITION BY "assessmentRequestId", "assessmentLayerId" ORDER BY "createdAt", id
-        )
-      ),
-      periods AS (
-        SELECT paired."userId", paired."assessmentLayerId", paired."assessmentRequestId",
-               paired."receivedAt", paired."createdAt" AS "completedAt",
-               paired."receivedAction", paired.action AS "completedAction",
-               ROUND(EXTRACT(EPOCH FROM
-                 LEAST(paired."createdAt", $9::timestamptz) -
-                 GREATEST(paired."receivedAt", $8::timestamptz)
-               )::numeric / 3600, 6) AS "elapsedHours"
-        FROM paired
-        JOIN assignments a ON a."memberId" = paired."userId"
-          AND a."assessmentLayerId" = paired."assessmentLayerId"
-          AND a."assignedAt" <= paired."receivedAt"
-        WHERE paired."wasIncoming" AND NOT paired.incoming AND paired.action IS NOT NULL
-          AND paired."nextState" <> $14
-          AND ($8::timestamptz IS NULL OR paired."createdAt" >= $8)
-          AND ($9::timestamptz IS NULL OR paired."receivedAt" < $9)
-      ),
-      credited AS (
-        SELECT "userId", "assessmentLayerId", "assessmentRequestId",
-               SUM("elapsedHours") AS "elapsedHours",
-               jsonb_agg(
-                 to_jsonb(periods) - ARRAY['userId', 'assessmentLayerId', 'assessmentRequestId']
-                 ORDER BY "receivedAt"
-               ) AS periods
-        FROM periods
-        GROUP BY "userId", "assessmentLayerId", "assessmentRequestId"
-      ),
-      workload AS (
-        SELECT
-          person.id AS "memberId", person."firstName", person."lastName",
-          request.id AS "requestId", request."requestNumber",
-          layer.id AS "layerId", kind.name AS "layerName", layer_state.name AS "layerState",
-          assignments."assignedAt",
-          activity."firstActivityAt", activity."lastActivityAt", activity."activityCount",
-          activity."actionCount", activity.actions,
-          COALESCE(credited."elapsedHours", 0) AS "elapsedHours",
-          COALESCE(credited.periods, '[]'::jsonb) AS periods
-        FROM assignments
-        JOIN member person ON person.id = assignments."memberId" AND person."deletedAt" IS NULL
-        JOIN assessment_layer layer ON layer.id = assignments."assessmentLayerId" AND layer."deletedAt" IS NULL
-        JOIN assessment_request request ON request.id = layer."assessmentRequestId" AND request."deletedAt" IS NULL
-        JOIN assessment_type kind ON kind.id = layer."assessmentTypeId" AND kind."deletedAt" IS NULL
-        JOIN state layer_state ON layer_state.id = layer."stateId" AND layer_state."deletedAt" IS NULL
-        JOIN state request_state ON request_state.id = request."stateId" AND request_state."deletedAt" IS NULL
-        LEFT JOIN credited ON credited."userId" = person.id
-          AND credited."assessmentLayerId" = layer.id
-          AND credited."assessmentRequestId" = request.id
-        CROSS JOIN LATERAL (
-          SELECT
-            MIN(events."firstActionAt") AS "firstActivityAt",
-            MAX(events."lastActionAt") AS "lastActivityAt",
-            COALESCE(SUM(events.count), 0)::int AS "activityCount",
-            COALESCE(SUM(events.count) FILTER (WHERE events.action IS NOT NULL), 0)::int AS "actionCount",
-            COALESCE(jsonb_agg(
-              to_jsonb(events) ORDER BY events."lastActionAt" DESC, events.action
-            ) FILTER (WHERE events.action IS NOT NULL), '[]'::jsonb) AS actions
-          FROM (
-            SELECT log.action, COUNT(*)::int AS count,
-                   MIN(log."createdAt") AS "firstActionAt",
-                   MAX(log."createdAt") AS "lastActionAt",
-                   COALESCE((
-                     SELECT SUM(p."elapsedHours") FROM periods p
-                     WHERE p."userId" = person.id AND p."assessmentLayerId" = layer.id
-                       AND p."assessmentRequestId" = request.id AND p."completedAction" = log.action
-                   ), 0) AS "elapsedHours"
-            FROM action_log log
-            WHERE log."assessmentRequestId" = request.id
-              AND log."assessmentLayerId" = layer.id
-              AND log."userId" = person.id
-              AND log."deletedAt" IS NULL AND log.status = $10
-              AND ($8::timestamptz IS NULL OR log."createdAt" >= $8::timestamptz)
-              AND ($9::timestamptz IS NULL OR log."createdAt" <= $9::timestamptz)
-            GROUP BY log.action
-          ) events
-        ) activity
-        WHERE layer_state.name <> ALL($4::text[])
-          AND request_state.name <> ALL($5::text[])
-          AND ($7::uuid IS NULL OR request.id = $7)
-          AND (($8::timestamptz IS NULL AND $9::timestamptz IS NULL) OR activity."activityCount" > 0 OR credited."elapsedHours" > 0)
-      ),
-      request_groups AS (
-        SELECT
-          "memberId", "firstName", "lastName", "requestId", "requestNumber",
-          COUNT(*)::int AS "layerCount",
-          COUNT(*) FILTER (WHERE "activityCount" > 0) AS "layersWithActivity",
-          SUM("activityCount") AS "activityCount",
-          SUM("actionCount") AS "actionCount",
-          SUM("elapsedHours") AS "elapsedHours",
-          MIN("firstActivityAt") AS "firstActivityAt",
-          MAX("lastActivityAt") AS "lastActivityAt",
-          jsonb_agg(
-            to_jsonb(workload) - ARRAY['memberId', 'firstName', 'lastName', 'requestId', 'requestNumber']
-            ORDER BY "lastActivityAt" DESC NULLS LAST, "assignedAt" DESC, "layerId"
-          ) AS layers
-        FROM workload
-        GROUP BY "memberId", "firstName", "lastName", "requestId", "requestNumber"
-      ),
-      member_groups AS (
-        SELECT
-          "memberId", "firstName", "lastName",
-          MAX("lastActivityAt") AS "lastActivityAt",
-          jsonb_build_object(
-            'requestCount', COUNT(*),
-            'layerCount', SUM("layerCount"),
-            'layersWithActivity', SUM("layersWithActivity"),
-            'layersWithoutActivity', SUM("layerCount" - "layersWithActivity"),
-            'activityCount', SUM("activityCount"),
-            'actionCount', SUM("actionCount"),
-            'elapsedHours', COALESCE(SUM("elapsedHours"), 0),
-            'firstActivityAt', MIN("firstActivityAt"),
-            'lastActivityAt', MAX("lastActivityAt")
-          ) AS analytics,
-          jsonb_agg(
-            jsonb_build_object(
-              'requestId', "requestId",
-              'requestNumber', "requestNumber",
-              'layers', layers
-            )
-            ORDER BY "lastActivityAt" DESC NULLS LAST, "requestNumber", "requestId"
-          ) AS requests
-        FROM request_groups
-        GROUP BY "memberId", "firstName", "lastName"
-      ),
-      page AS (
-        SELECT *
-        FROM member_groups
-        ORDER BY "lastActivityAt" DESC NULLS LAST, "memberId"
-        LIMIT $11 OFFSET $12
+    const page = this.memberPage(filters);
+    const members = this.pageLayers();
+    const report = await this.dataSource
+      .createQueryBuilder()
+      .addCommonTableExpression(
+        this.assignments(viewer, filters),
+        'assignments',
       )
-      SELECT
-        COALESCE((
-          SELECT jsonb_agg(to_jsonb(page) - 'lastActivityAt' ORDER BY "lastActivityAt" DESC NULLS LAST, "memberId")
-          FROM page
-        ), '[]'::jsonb) AS data,
-        (SELECT COUNT(*)::int FROM member_groups) AS count,
-        COALESCE($8::timestamptz > $9::timestamptz, false) AS "invalidRange"
-      `,
-      [
-        viewer.memberId,
-        viewer.isSAM,
-        viewer.isSupervisor,
-        [
-          LayerStates.LayerClosure,
-          LayerStates.LayerCancelled,
-          LayerStates.LayerAssessmentFulfilled,
-        ],
-        [RequestStates.Closed, RequestStates.Cancelled],
-        filters.memberId ?? null,
-        filters.requestId ?? null,
-        filters.from ?? null,
-        filters.to ?? null,
-        ActionLogStatusEnum.SUCCESS,
-        filters.take,
-        filters.skip,
-        [
-          LayerStates.GroupReady,
-          LayerStates.Onboarding,
-          LayerStates.PendingLayerTestcases,
-          LayerStates.LayerReEvaluationRequested,
-        ],
-        LayerStates.LayerCancelled,
-      ],
-    );
+      .addCommonTableExpression(this.handoffs(), 'handoffs')
+      .addCommonTableExpression(this.periods(filters), 'periods')
+      .addCommonTableExpression(this.actions(filters), 'action_groups')
+      .addCommonTableExpression(this.layers(filters), 'report_layers')
+      .addCommonTableExpression(page, 'member_page')
+      .addCommonTableExpression(members, 'report_members')
+      .from('report_members', 'm')
+      .select(
+        `COALESCE(jsonb_agg(m ORDER BY m."lastActivityAt" DESC NULLS LAST, m."memberId"), '[]')`,
+        'data',
+      )
+      .addSelect(
+        (q) =>
+          q
+            .select('COUNT(DISTINCT l."memberId")::int')
+            .from('report_layers', 'l'),
+        'count',
+      )
+      .addSelect(
+        'CAST(:from AS timestamptz) > CAST(:to AS timestamptz)',
+        'invalidRange',
+      )
+      .setParameters({ from: filters.from ?? null, to: filters.to ?? null })
+      .getRawOne<{
+        data: MemberRow[];
+        count: number;
+        invalidRange: boolean | null;
+      }>();
+
+    if (!report) return { data: [], count: 0 };
     if (report.invalidRange) {
       throw new BadRequestException(
         'تاریخ شروع باید قبل از تاریخ پایان یا برابر با آن باشد.',
       );
     }
-    return { data: report.data, count: report.count };
+    return {
+      data: report.data.map((row) => this.toMember(row)),
+      count: report.count,
+    };
+  }
+
+  private memberPage(filters: AssessmentWorkloadFilterDto) {
+    return this.dataSource
+      .createQueryBuilder()
+      .from('report_layers', 'item')
+      .select('item."memberId"', 'memberId')
+      .addSelect('MIN(item."firstActivityAt")', 'firstActivityAt')
+      .addSelect('MAX(item."lastActivityAt")', 'lastActivityAt')
+      .addSelect('SUM(item."elapsedHours")', 'elapsedHours')
+      .groupBy('item."memberId"')
+      .orderBy('MAX(item."lastActivityAt")', 'DESC', 'NULLS LAST')
+      .addOrderBy('item."memberId"')
+      .limit(filters.take)
+      .offset(filters.skip);
+  }
+
+  private pageLayers() {
+    return this.dataSource
+      .createQueryBuilder()
+      .from('member_page', 'page')
+      .innerJoin('report_layers', 'item', 'item."memberId" = page."memberId"')
+      .select('page.*')
+      .addSelect('item."firstName"', 'firstName')
+      .addSelect('item."lastName"', 'lastName')
+      .addSelect(
+        `jsonb_agg(to_jsonb(item) - ARRAY['requestLatest','firstName','lastName','memberId'] ORDER BY
+        item."requestLatest" DESC NULLS LAST, item."requestNumber", item."requestId",
+        item."lastActivityAt" DESC NULLS LAST, item."assignedAt" DESC, item."layerId")`,
+        'layers',
+      )
+      .groupBy(
+        'item."firstName", item."lastName", page."memberId", page."firstActivityAt", page."lastActivityAt", page."elapsedHours"',
+      );
+  }
+
+  private assignments(
+    viewer: WorkloadViewer,
+    filters: AssessmentWorkloadFilterDto,
+  ) {
+    const query = this.dataSource
+      .getRepository(AssessmentTeam)
+      .createQueryBuilder('team')
+      .innerJoin(
+        AssessmentTeam,
+        'manager',
+        'manager.assessmentLayerId = team.assessmentLayerId AND manager.memberId = :viewerId',
+        { viewerId: viewer.memberId },
+      )
+      .innerJoin('team.member', 'person')
+      .innerJoin('team.assessmentLayer', 'layer')
+      .innerJoin('layer.assessmentRequest', 'request')
+      .innerJoin('layer.assessmentType', 'kind')
+      .innerJoin('layer.state', 'layerState')
+      .innerJoin('request.state', 'requestState')
+      .where('team.isMember AND NOT team.isLead AND NOT team.isSAM')
+      .andWhere('team.memberId <> :viewerId')
+      .andWhere(
+        '((:isSAM AND manager.isSAM) OR (:isSupervisor AND manager.isLead))',
+        { isSAM: viewer.isSAM, isSupervisor: viewer.isSupervisor },
+      )
+      .andWhere('layerState.name NOT IN (:...excludedLayers)', {
+        excludedLayers: [
+          LayerStates.LayerClosure,
+          LayerStates.LayerCancelled,
+          LayerStates.LayerAssessmentFulfilled,
+        ],
+      })
+      .andWhere('requestState.name NOT IN (:...excludedRequests)', {
+        excludedRequests: [RequestStates.Closed, RequestStates.Cancelled],
+      })
+      .select('person.id', 'memberId')
+      .addSelect('person.firstName', 'firstName')
+      .addSelect('person.lastName', 'lastName')
+      .addSelect('request.id', 'requestId')
+      .addSelect('request.requestNumber', 'requestNumber')
+      .addSelect('layer.id', 'layerId')
+      .addSelect('kind.name', 'layerName')
+      .addSelect('layerState.name', 'layerState')
+      .addSelect('MIN(team.createdAt)', 'assignedAt')
+      .groupBy(
+        'person.id, person.firstName, person.lastName, request.id, request.requestNumber, layer.id, kind.name, layerState.name',
+      );
+    if (filters.memberId)
+      query.andWhere('team.memberId = :memberId', {
+        memberId: filters.memberId,
+      });
+    if (filters.requestId)
+      query.andWhere('request.id = :requestId', {
+        requestId: filters.requestId,
+      });
+    return query;
+  }
+
+  private successfulLogs() {
+    return this.dataSource
+      .getRepository(ActionLog)
+      .createQueryBuilder('log')
+      .where('log.status = :success', { success: ActionLogStatusEnum.SUCCESS });
+  }
+
+  // Pair transitions across all actors before applying the reporting window.
+  private handoffs() {
+    const incoming = 'following.name = ANY(:auditorStates)';
+    const timeline =
+      '(PARTITION BY log.assessmentRequestId, log.assessmentLayerId ORDER BY log.createdAt, log.id)';
+    return this.successfulLogs()
+      .withDeleted() // Historical state names remain valid even after soft deletion.
+      .innerJoin('log.assessmentLayerCurrentState', 'prior')
+      .innerJoin('log.assessmentLayerNextState', 'following')
+      .andWhere('log.deletedAt IS NULL')
+      .andWhere('log.assessmentLayerId IN (SELECT "layerId" FROM assignments)')
+      .andWhere(`(prior.name = ANY(:auditorStates)) <> (${incoming})`, {
+        auditorStates: [
+          LayerStates.GroupReady,
+          LayerStates.Onboarding,
+          LayerStates.PendingLayerTestcases,
+          LayerStates.LayerReEvaluationRequested,
+        ],
+      })
+      .select('log.userId', 'memberId')
+      .addSelect('log.assessmentLayerId', 'layerId')
+      .addSelect('log.assessmentRequestId', 'requestId')
+      .addSelect('log.action', 'completedAction')
+      .addSelect('log.createdAt', 'completedAt')
+      .addSelect('following.name', 'nextState')
+      .addSelect(incoming, 'incoming')
+      .addSelect(
+        `LAG(CASE WHEN ${incoming} THEN log.createdAt END) OVER ${timeline}`,
+        'receivedAt',
+      )
+      .addSelect(`LAG(log.action) OVER ${timeline}`, 'receivedAction');
+  }
+
+  private periods(filters: AssessmentWorkloadFilterDto) {
+    const query = this.dataSource
+      .createQueryBuilder()
+      .from('handoffs', 'h')
+      .innerJoin(
+        'assignments',
+        'a',
+        'a."memberId" = h."memberId" AND a."layerId" = h."layerId" AND a."requestId" = h."requestId"',
+      )
+      .where('a."assignedAt" <= h."receivedAt"')
+      .andWhere('NOT h.incoming AND h."completedAction" IS NOT NULL')
+      .andWhere('h."nextState" <> :cancelled', {
+        cancelled: LayerStates.LayerCancelled,
+      })
+      .select(
+        'h."memberId", h."layerId", h."receivedAt", h."completedAt", h."receivedAction", h."completedAction"',
+      )
+      .addSelect(
+        `ROUND(EXTRACT(EPOCH FROM
+          LEAST(h."completedAt", CAST(:to AS timestamptz)) -
+          GREATEST(h."receivedAt", CAST(:from AS timestamptz))
+        )::numeric / 3600, 6)`,
+        'elapsedHours',
+      );
+    if (filters.from) query.andWhere('h."completedAt" >= :from');
+    if (filters.to) query.andWhere('h."receivedAt" < :to');
+    return query;
+  }
+
+  private actions(filters: AssessmentWorkloadFilterDto) {
+    const query = this.successfulLogs()
+      .innerJoin(
+        'assignments',
+        'a',
+        'a."memberId" = log.userId AND a."layerId" = log.assessmentLayerId AND a."requestId" = log.assessmentRequestId',
+      )
+      .select('log.userId', 'memberId')
+      .addSelect('log.assessmentLayerId', 'layerId')
+      .addSelect('log.action', 'action')
+      .addSelect('COUNT(*)::int', 'count')
+      .addSelect('MIN(log.createdAt)', 'firstActionAt')
+      .addSelect('MAX(log.createdAt)', 'lastActionAt')
+      .groupBy('log.userId, log.assessmentLayerId, log.action');
+    if (filters.from) query.andWhere('log.createdAt >= :from');
+    if (filters.to) query.andWhere('log.createdAt <= :to');
+    return query;
+  }
+
+  private layers(filters: AssessmentWorkloadFilterDto) {
+    const query = this.dataSource.createQueryBuilder().from('assignments', 'a');
+    const activity = query
+      .subQuery()
+      .from('action_groups', 'g')
+      .select('g."memberId", g."layerId"')
+      .addSelect('MIN(g."firstActionAt")', 'firstActivityAt')
+      .addSelect('MAX(g."lastActionAt")', 'lastActivityAt')
+      .addSelect('SUM(g.count)', 'activityCount')
+      .addSelect(
+        `jsonb_agg(to_jsonb(g) - 'memberId' - 'layerId' ORDER BY g."lastActionAt" DESC, g.action) FILTER (WHERE g.action IS NOT NULL)`,
+        'actions',
+      )
+      .groupBy('g."memberId", g."layerId"');
+    const credit = query
+      .subQuery()
+      .from('periods', 'p')
+      .select('p."memberId", p."layerId"')
+      .addSelect('SUM(p."elapsedHours")', 'elapsedHours')
+      .addSelect(
+        `jsonb_agg(to_jsonb(p) - 'memberId' - 'layerId' ORDER BY p."receivedAt")`,
+        'periods',
+      )
+      .groupBy('p."memberId", p."layerId"');
+    query
+      .leftJoin(
+        () => activity,
+        'events',
+        'events."memberId" = a."memberId" AND events."layerId" = a."layerId"',
+      )
+      .leftJoin(
+        () => credit,
+        'hours',
+        'hours."memberId" = a."memberId" AND hours."layerId" = a."layerId"',
+      )
+      .select('a.*, events."firstActivityAt", events."lastActivityAt"')
+      .addSelect('COALESCE(events."activityCount",0)', 'activityCount')
+      .addSelect("COALESCE(events.actions,'[]')", 'actions')
+      .addSelect("COALESCE(hours.periods,'[]')", 'periods')
+      .addSelect('COALESCE(hours."elapsedHours",0)', 'elapsedHours')
+      .addSelect(
+        'MAX(events."lastActivityAt") OVER (PARTITION BY a."memberId", a."requestId")',
+        'requestLatest',
+      );
+    if (filters.from || filters.to)
+      query.where('events."activityCount" > 0 OR hours."elapsedHours" > 0');
+    return query;
+  }
+
+  private toMember(row: MemberRow): WorkloadMember {
+    const { memberId, firstName, lastName } = row;
+    const requests = new Map<string, WorkloadMember['requests'][number]>();
+    let layersWithActivity = 0;
+    let activityCount = 0;
+    let actionCount = 0;
+    for (const item of row.layers) {
+      const { requestId, requestNumber, actions, ...layer } = item;
+      const request = requests.get(requestId) ?? {
+        requestId,
+        requestNumber,
+        layers: [] as WorkloadLayer[],
+      };
+      const count = actions.reduce((sum, action) => sum + action.count, 0);
+      request.layers.push({
+        ...layer,
+        actionCount: count,
+        actions: this.actionHours(actions, layer.periods),
+      });
+      requests.set(requestId, request);
+      if (item.activityCount) layersWithActivity++;
+      activityCount += item.activityCount;
+      actionCount += count;
+    }
+    return {
+      memberId,
+      firstName,
+      lastName,
+      requests: [...requests.values()],
+      analytics: {
+        requestCount: requests.size,
+        layerCount: row.layers.length,
+        layersWithActivity,
+        layersWithoutActivity: row.layers.length - layersWithActivity,
+        activityCount,
+        actionCount,
+        elapsedHours: row.elapsedHours,
+        firstActivityAt: row.firstActivityAt,
+        lastActivityAt: row.lastActivityAt,
+      },
+    };
+  }
+
+  private actionHours(
+    actions: LayerRow['actions'],
+    periods: WorkloadLayer['periods'],
+  ): WorkloadAction[] {
+    // Sum integer millionths to match the six decimal places of each period.
+    const hours = new Map<string, number>();
+    for (const period of periods) {
+      const key = period.completedAction;
+      hours.set(
+        key,
+        (hours.get(key) ?? 0) + Math.round(period.elapsedHours * 1e6),
+      );
+    }
+    return actions.map((action) => ({
+      ...action,
+      elapsedHours: (hours.get(action.action) ?? 0) / 1e6,
+    }));
   }
 }
