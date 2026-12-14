@@ -1,4 +1,12 @@
-import { Controller, Get, Query, SetMetadata, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Query,
+  SetMetadata,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentMemberRoles } from 'src/common/decorators/current-member-roles.decorators';
 import { CurrentMember } from 'src/common/decorators/current-member.decorators';
@@ -23,15 +31,22 @@ export class AssessmentWorkloadController {
   @ApiOperation({
     summary: 'Get workload and activity analytics grouped by assessor',
     description:
-      'Paginated by assessor. Each assessor includes matching requests and layers. Analytics reflect the current filters.',
+      'Successful actions are counted by timestamp. Only the assigned auditor who hands a layer off receives its calendar hours. Completed periods retain their original timestamps, with hours limited to the requested window. Open periods contribute zero. Member totals sum the credited layer hours.',
   })
   @SetMetadata(AuthorizationMetaDataEnum.Action, [ActionEnum.ReadForTeam])
   @SetMetadata(AuthorizationMetaDataEnum.Process, ProcessEnum.AssessmentLayer)
   async getReport(
-    @CurrentMember() member: Member,
-    @CurrentMemberRoles() roles: Role[],
+    @CurrentMember() member: Member | undefined,
+    @CurrentMemberRoles() roles: Role[] | undefined,
     @Query() filters: AssessmentWorkloadFilterDto,
   ) {
+    if (!member?.id) {
+      throw new UnauthorizedException();
+    }
+    if (!roles?.length) {
+      throw new ForbiddenException();
+    }
+
     const data = await this.service.getReport(member.id, roles, filters);
     return responseGenerator({ statusCode: 200, message: 'successful', data });
   }

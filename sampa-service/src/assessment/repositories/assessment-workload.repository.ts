@@ -11,6 +11,14 @@ interface WorkloadViewer {
   isSupervisor: boolean;
 }
 
+interface WorkloadAction {
+  action: string;
+  count: number;
+  firstActionAt: string;
+  lastActionAt: string;
+  elapsedHours: number;
+}
+
 interface WorkloadLayer {
   layerId: string;
   layerName: string;
@@ -19,6 +27,16 @@ interface WorkloadLayer {
   firstActivityAt: string | null;
   lastActivityAt: string | null;
   activityCount: number;
+  actionCount: number;
+  elapsedHours: number;
+  actions: WorkloadAction[];
+  periods: {
+    receivedAt: string;
+    completedAt: string;
+    receivedAction: string | null;
+    completedAction: string;
+    elapsedHours: number;
+  }[];
 }
 
 interface WorkloadMember {
@@ -31,6 +49,8 @@ interface WorkloadMember {
     layersWithActivity: number;
     layersWithoutActivity: number;
     activityCount: number;
+    actionCount: number;
+    elapsedHours: number;
     firstActivityAt: string | null;
     lastActivityAt: string | null;
   };
@@ -61,7 +81,7 @@ export class AssessmentWorkloadRepository {
       WITH assignments AS (
         SELECT team."memberId", team."assessmentLayerId", MIN(team."createdAt") AS "assignedAt"
         FROM assessment_team team
-        WHERE team."deletedAt" IS NULL AND team."isMember" AND NOT team."isLead"
+        WHERE team."deletedAt" IS NULL AND team."isMember" AND NOT team."isLead" AND NOT team."isSAM"
           AND team."memberId" <> $1
           AND ($6::uuid IS NULL OR team."memberId" = $6)
           AND EXISTS (
@@ -73,13 +93,66 @@ export class AssessmentWorkloadRepository {
           )
         GROUP BY team."memberId", team."assessmentLayerId"
       ),
+      -- Keep all actors and both sides of the report window until handoffs are paired.
+      handoffs AS (
+        SELECT log.id, log."assessmentRequestId", log."assessmentLayerId", log."userId",
+               log.action, log."createdAt", following.name AS "nextState", following.name = ANY($13::text[]) AS incoming
+        FROM action_log log
+        JOIN state prior ON prior.id = log."assessmentLayerCurrentStateId"
+        JOIN state following ON following.id = log."assessmentLayerNextStateId"
+        WHERE log."deletedAt" IS NULL AND log.status = $10
+          AND log."assessmentLayerId" IN (SELECT "assessmentLayerId" FROM assignments)
+          AND ($7::uuid IS NULL OR log."assessmentRequestId" = $7)
+          AND (prior.name = ANY($13::text[])) <> (following.name = ANY($13::text[]))
+
+      ),
+      paired AS (
+        SELECT handoffs.*,
+               LAG(incoming) OVER timeline AS "wasIncoming",
+               LAG("createdAt") OVER timeline AS "receivedAt",
+               LAG(action) OVER timeline AS "receivedAction"
+        FROM handoffs
+        WINDOW timeline AS (
+          PARTITION BY "assessmentRequestId", "assessmentLayerId" ORDER BY "createdAt", id
+        )
+      ),
+      periods AS (
+        SELECT paired."userId", paired."assessmentLayerId", paired."assessmentRequestId",
+               paired."receivedAt", paired."createdAt" AS "completedAt",
+               paired."receivedAction", paired.action AS "completedAction",
+               ROUND(EXTRACT(EPOCH FROM
+                 LEAST(paired."createdAt", $9::timestamptz) -
+                 GREATEST(paired."receivedAt", $8::timestamptz)
+               )::numeric / 3600, 6) AS "elapsedHours"
+        FROM paired
+        JOIN assignments a ON a."memberId" = paired."userId"
+          AND a."assessmentLayerId" = paired."assessmentLayerId"
+          AND a."assignedAt" <= paired."receivedAt"
+        WHERE paired."wasIncoming" AND NOT paired.incoming AND paired.action IS NOT NULL
+          AND paired."nextState" <> $14
+          AND ($8::timestamptz IS NULL OR paired."createdAt" >= $8)
+          AND ($9::timestamptz IS NULL OR paired."receivedAt" < $9)
+      ),
+      credited AS (
+        SELECT "userId", "assessmentLayerId", "assessmentRequestId",
+               SUM("elapsedHours") AS "elapsedHours",
+               jsonb_agg(
+                 to_jsonb(periods) - ARRAY['userId', 'assessmentLayerId', 'assessmentRequestId']
+                 ORDER BY "receivedAt"
+               ) AS periods
+        FROM periods
+        GROUP BY "userId", "assessmentLayerId", "assessmentRequestId"
+      ),
       workload AS (
         SELECT
           person.id AS "memberId", person."firstName", person."lastName",
           request.id AS "requestId", request."requestNumber",
           layer.id AS "layerId", kind.name AS "layerName", layer_state.name AS "layerState",
           assignments."assignedAt",
-          activity."firstActivityAt", activity."lastActivityAt", activity."activityCount"
+          activity."firstActivityAt", activity."lastActivityAt", activity."activityCount",
+          activity."actionCount", activity.actions,
+          COALESCE(credited."elapsedHours", 0) AS "elapsedHours",
+          COALESCE(credited.periods, '[]'::jsonb) AS periods
         FROM assignments
         JOIN member person ON person.id = assignments."memberId" AND person."deletedAt" IS NULL
         JOIN assessment_layer layer ON layer.id = assignments."assessmentLayerId" AND layer."deletedAt" IS NULL
@@ -87,22 +160,41 @@ export class AssessmentWorkloadRepository {
         JOIN assessment_type kind ON kind.id = layer."assessmentTypeId" AND kind."deletedAt" IS NULL
         JOIN state layer_state ON layer_state.id = layer."stateId" AND layer_state."deletedAt" IS NULL
         JOIN state request_state ON request_state.id = request."stateId" AND request_state."deletedAt" IS NULL
+        LEFT JOIN credited ON credited."userId" = person.id
+          AND credited."assessmentLayerId" = layer.id
+          AND credited."assessmentRequestId" = request.id
         CROSS JOIN LATERAL (
-          SELECT MIN(log."createdAt") AS "firstActivityAt",
-                 MAX(log."createdAt") AS "lastActivityAt",
-                 COUNT(*)::int AS "activityCount"
-          FROM action_log log
-          WHERE log."assessmentRequestId" = request.id
-            AND log."assessmentLayerId" = layer.id
-            AND log."userId" = person.id
-            AND log."deletedAt" IS NULL AND log.status = $10
-            AND ($8::timestamptz IS NULL OR log."createdAt" >= $8::timestamptz)
-            AND ($9::timestamptz IS NULL OR log."createdAt" <= $9::timestamptz)
+          SELECT
+            MIN(events."firstActionAt") AS "firstActivityAt",
+            MAX(events."lastActionAt") AS "lastActivityAt",
+            COALESCE(SUM(events.count), 0)::int AS "activityCount",
+            COALESCE(SUM(events.count) FILTER (WHERE events.action IS NOT NULL), 0)::int AS "actionCount",
+            COALESCE(jsonb_agg(
+              to_jsonb(events) ORDER BY events."lastActionAt" DESC, events.action
+            ) FILTER (WHERE events.action IS NOT NULL), '[]'::jsonb) AS actions
+          FROM (
+            SELECT log.action, COUNT(*)::int AS count,
+                   MIN(log."createdAt") AS "firstActionAt",
+                   MAX(log."createdAt") AS "lastActionAt",
+                   COALESCE((
+                     SELECT SUM(p."elapsedHours") FROM periods p
+                     WHERE p."userId" = person.id AND p."assessmentLayerId" = layer.id
+                       AND p."assessmentRequestId" = request.id AND p."completedAction" = log.action
+                   ), 0) AS "elapsedHours"
+            FROM action_log log
+            WHERE log."assessmentRequestId" = request.id
+              AND log."assessmentLayerId" = layer.id
+              AND log."userId" = person.id
+              AND log."deletedAt" IS NULL AND log.status = $10
+              AND ($8::timestamptz IS NULL OR log."createdAt" >= $8::timestamptz)
+              AND ($9::timestamptz IS NULL OR log."createdAt" <= $9::timestamptz)
+            GROUP BY log.action
+          ) events
         ) activity
         WHERE layer_state.name <> ALL($4::text[])
           AND request_state.name <> ALL($5::text[])
           AND ($7::uuid IS NULL OR request.id = $7)
-          AND (($8::timestamptz IS NULL AND $9::timestamptz IS NULL) OR activity."activityCount" > 0)
+          AND (($8::timestamptz IS NULL AND $9::timestamptz IS NULL) OR activity."activityCount" > 0 OR credited."elapsedHours" > 0)
       ),
       request_groups AS (
         SELECT
@@ -110,6 +202,8 @@ export class AssessmentWorkloadRepository {
           COUNT(*)::int AS "layerCount",
           COUNT(*) FILTER (WHERE "activityCount" > 0) AS "layersWithActivity",
           SUM("activityCount") AS "activityCount",
+          SUM("actionCount") AS "actionCount",
+          SUM("elapsedHours") AS "elapsedHours",
           MIN("firstActivityAt") AS "firstActivityAt",
           MAX("lastActivityAt") AS "lastActivityAt",
           jsonb_agg(
@@ -129,6 +223,8 @@ export class AssessmentWorkloadRepository {
             'layersWithActivity', SUM("layersWithActivity"),
             'layersWithoutActivity', SUM("layerCount" - "layersWithActivity"),
             'activityCount', SUM("activityCount"),
+            'actionCount', SUM("actionCount"),
+            'elapsedHours', COALESCE(SUM("elapsedHours"), 0),
             'firstActivityAt', MIN("firstActivityAt"),
             'lastActivityAt', MAX("lastActivityAt")
           ) AS analytics,
@@ -174,6 +270,13 @@ export class AssessmentWorkloadRepository {
         ActionLogStatusEnum.SUCCESS,
         filters.take,
         filters.skip,
+        [
+          LayerStates.GroupReady,
+          LayerStates.Onboarding,
+          LayerStates.PendingLayerTestcases,
+          LayerStates.LayerReEvaluationRequested,
+        ],
+        LayerStates.LayerCancelled,
       ],
     );
     if (report.invalidRange) {
