@@ -13,7 +13,6 @@ import { join } from 'path';
 import { FILE_TYPE_PATHS } from 'src/common/config';
 import { FileTypes } from 'src/common/enums';
 import { allowedMimeTypes } from 'src/common/multer-config/allowed-type';
-import { multerConfig } from 'src/common/multer-config/file-storage';
 import { CreateFileDto } from '../dto/input/create-file.dto';
 import { FileRepository } from '../repositories/file.repository';
 
@@ -72,7 +71,7 @@ export class FileService {
       );
     }
 
-    const uploadPath = this.resolveFilePath(type, multerConfig.dest);
+    const uploadPath = this.resolveFilePath(type);
 
     const id = randomUUID();
     const directory = join(uploadPath, id);
@@ -100,14 +99,14 @@ export class FileService {
     }
   }
 
-  private resolveFilePath(type: FileTypes, uploadDir: string): string {
+  private resolveFilePath(type: FileTypes): string {
     const relativePath = FILE_TYPE_PATHS[type];
 
     if (!relativePath) {
       throw new BadRequestException(`Unsupported file type: ${type}`);
     }
 
-    return join(process.cwd(), uploadDir, relativePath);
+    return join(process.cwd(), relativePath);
   }
 
   //------------------------------
@@ -139,14 +138,35 @@ export class FileService {
     // Older records have a logical hash path and only the object exists.
     const hasUuidDirectory =
       path.basename(path.dirname(foundFile.path)) === foundFile.id;
+    const filePath = hasUuidDirectory
+      ? foundFile.path
+      : (foundFile.storagePath ?? foundFile.path);
     const extension = path.extname(foundFile.name).toLowerCase();
     return {
       originalFilename: foundFile.name,
       contentType: allowedMimeTypes[extension] ?? 'application/octet-stream',
-      filePath: hasUuidDirectory
-        ? foundFile.path
-        : (foundFile.storagePath ?? foundFile.path),
+      filePath: await this.resolveDownloadPath(filePath),
     };
+  }
+
+  private async resolveDownloadPath(filePath: string): Promise<string> {
+    // Older deployments stored uploads outside the mounted files directory.
+    const legacyRoot = join(process.cwd(), 'upload') + path.sep;
+    if (!filePath.startsWith(legacyRoot)) return filePath;
+
+    const migrated = join(
+      process.cwd(),
+      'files',
+      'legacy-upload',
+      filePath.slice(legacyRoot.length),
+    );
+    try {
+      await fs.promises.access(migrated);
+      return migrated;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return filePath;
+    }
   }
 
   //------------------------------

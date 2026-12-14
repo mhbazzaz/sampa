@@ -4,7 +4,15 @@ import { INestApplication } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { File } from '../entities/file.entity';
 import { Test } from '@nestjs/testing';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from 'fs/promises';
 import { I18nService } from 'nestjs-i18n';
 import { tmpdir } from 'os';
 import { basename, dirname, join } from 'path';
@@ -66,10 +74,15 @@ describe('File uploads and downloads', () => {
   });
 
   const name = 'گزارش مالی.pdf';
-  function upload(scope: string, content: Buffer, filename = name) {
+  function upload(
+    scope: string,
+    content: Buffer,
+    filename = name,
+    type = 'TESTCASE_CONTENT',
+  ) {
     return request(app.getHttpServer())
       .post('/file/' + scope + 'upload')
-      .field('type', 'TESTCASE_CONTENT')
+      .field('type', type)
       .attach('file', content, filename);
   }
 
@@ -117,7 +130,7 @@ describe('File uploads and downloads', () => {
       expect((await stat(body.data.path)).nlink).toBe(1);
       expect(await readFile(body.data.path)).toEqual(bytes);
     }
-    expect(await readdir(join(root, 'upload'))).not.toContain('objects');
+    expect(await readdir(root)).not.toContain('upload');
   });
 
   it('removes the new UUID folder if saving the record fails', async () => {
@@ -128,6 +141,47 @@ describe('File uploads and downloads', () => {
       code: 'ENOENT',
     });
   });
+
+  it('writes admin templates under the mounted files directory', async () => {
+    const content = Buffer.from('%PDF-1.4 template');
+    const response = await upload(
+      'admin/',
+      content,
+      name,
+      'TESTCASE_ITEM_TEMPLATE',
+    ).expect(201);
+    const { path, id } = response.body.data;
+    expect(path).toBe(join(root, 'files/test-case/item/template', id, name));
+    expect(await readFile(path)).toEqual(content);
+  });
+
+  it.each([true, false])(
+    'downloads copied legacy attachments with shared storage: %s',
+    async (shared) => {
+      const id = randomUUID();
+      const relativePath = join(
+        'files/test-case/content/attachments',
+        shared ? 'digest' : id,
+        name,
+      );
+      const source = shared ? 'objects/digest' : relativePath;
+      const path = join(root, 'upload', relativePath);
+      const migrated = join(root, 'files/legacy-upload', source);
+      await mkdir(dirname(migrated), { recursive: true });
+      const bytes = Buffer.from('%PDF-1.4 migrated');
+      await writeFile(migrated, bytes);
+      files.push({
+        id,
+        name,
+        path,
+        storagePath: shared ? join(root, 'upload', source) : null,
+      });
+      const response = await request(app.getHttpServer())
+        .get('/file/download/' + encodeURIComponent(path))
+        .expect(200);
+      expect(response.body).toEqual(bytes);
+    },
+  );
 
   it('downloads older records directly from their original path', async () => {
     const path = join(root, 'legacy.pdf');
@@ -154,12 +208,7 @@ describe('File uploads and downloads', () => {
     const response = await upload('admin/', content, filename).expect(201);
     const { path, referenceId } = response.body.data;
     expect(path).toBe(
-      join(
-        root,
-        'upload/files/test-case/content/attachments',
-        referenceId,
-        filename,
-      ),
+      join(root, 'files/test-case/content/attachments', referenceId, filename),
     );
     expect(await readFile(path)).toEqual(content);
     const download = await request(app.getHttpServer())

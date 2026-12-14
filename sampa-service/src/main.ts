@@ -15,12 +15,9 @@ import { Vault } from './vault/vault';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  app.useStaticAssets(join(__dirname, '..', 'files/test-case/images'), {
+  // The files mount also contains private attachments. Only editor images are public.
+  app.useStaticAssets(join(process.cwd(), 'files/test-case/images'), {
     prefix: '/sampa/files/test-case/images',
-  });
-
-  app.useStaticAssets(join(__dirname, '..', 'files'), {
-    prefix: '/sampa/files',
   });
 
   app.use(cookieParser());
