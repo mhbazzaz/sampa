@@ -34,7 +34,9 @@ async function bootstrap() {
     credentials: true,
   });
 
-  app.setGlobalPrefix('sampa/api/v1');
+  app.setGlobalPrefix('sampa/api/v1', {
+    exclude: ['sampa/files/test-case/(.*)'],
+  });
 
   const loggerClient = app.get(LoggerService);
   app.useGlobalPipes(
