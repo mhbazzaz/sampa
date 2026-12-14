@@ -1,18 +1,9 @@
-import { randomUUID } from 'crypto';
 import { Workbook } from 'exceljs';
 import { INestApplication } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { File } from '../entities/file.entity';
 import { Test } from '@nestjs/testing';
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from 'fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'fs/promises';
 import { I18nService } from 'nestjs-i18n';
 import { tmpdir } from 'os';
 import { basename, dirname, join } from 'path';
@@ -35,7 +26,6 @@ describe('File uploads and downloads', () => {
     id: string;
     name: string;
     path: string;
-    storagePath?: string | null;
   };
   const files: Record[] = [];
   const repository = {
@@ -105,7 +95,12 @@ describe('File uploads and downloads', () => {
       expect(basename(dirname(file.path))).toBe(referenceId);
       expect(await readdir(dirname(file.path))).toEqual([name]);
       expect(await readFile(file.path)).toEqual(contents[index]);
-      for (const key of [referenceId, encodeURIComponent(path)]) {
+      for (const key of [
+        referenceId,
+        encodeURIComponent(path),
+        path,
+        path.slice(1),
+      ]) {
         const result = await request(app.getHttpServer())
           .get('/file/' + scope + 'download/' + key)
           .expect('Content-Type', 'application/pdf')
@@ -155,51 +150,6 @@ describe('File uploads and downloads', () => {
     expect(await readFile(path)).toEqual(content);
   });
 
-  it.each([true, false])(
-    'downloads copied legacy attachments with shared storage: %s',
-    async (shared) => {
-      const id = randomUUID();
-      const relativePath = join(
-        'files/test-case/content/attachments',
-        shared ? 'digest' : id,
-        name,
-      );
-      const source = shared ? 'objects/digest' : relativePath;
-      const path = join(root, 'upload', relativePath);
-      const migrated = join(root, 'files/legacy-upload', source);
-      await mkdir(dirname(migrated), { recursive: true });
-      const bytes = Buffer.from('%PDF-1.4 migrated');
-      await writeFile(migrated, bytes);
-      files.push({
-        id,
-        name,
-        path,
-        storagePath: shared ? join(root, 'upload', source) : null,
-      });
-      const response = await request(app.getHttpServer())
-        .get('/file/download/' + encodeURIComponent(path))
-        .expect(200);
-      expect(response.body).toEqual(bytes);
-    },
-  );
-
-  it('downloads older records directly from their original path', async () => {
-    const path = join(root, 'legacy.pdf');
-    const bytes = Buffer.from('%PDF-1.4 legacy');
-    await writeFile(path, bytes);
-    const lookup = jest.spyOn(repository, 'findOneBy').mockReturnValueOnce({
-      id: randomUUID(),
-      path,
-      name: 'legacy.pdf',
-      storagePath: null,
-    });
-    const response = await request(app.getHttpServer())
-      .get('/file/download/' + encodeURIComponent(path))
-      .expect(200);
-    expect(response.body).toEqual(bytes);
-    lookup.mockRestore();
-  });
-
   it('saves and downloads the original workbook byte for byte', async () => {
     const filename = 'assessment-report (4) (1) (1).xlsx';
     const workbook = new Workbook();
@@ -225,27 +175,6 @@ describe('File uploads and downloads', () => {
     const emptyArchive = Buffer.alloc(22);
     emptyArchive.writeUInt32LE(0x06054b50);
     await upload('', emptyArchive, filename).expect(400);
-  });
-
-  it('downloads Excel attachments with encoded, raw or merged slashes', async () => {
-    const filename = 'assessment-report (4) (1) (1).xlsx';
-    const path =
-      '/app/upload/files/test-case/content/attachments/' +
-      'f34e6e34fd63ceb948e78a41f33248596823af1aa8aabffe1a29b35e8e1dd3e9/' +
-      filename;
-    const storagePath = join(root, 'excel-object');
-    await writeFile(storagePath, 'test workbook');
-    files.push({ id: randomUUID(), name: filename, path, storagePath });
-
-    for (const route of ['/file/download/', '/file/admin/download/']) {
-      for (const key of [encodeURIComponent(path), path, path.slice(1)]) {
-        const response = await request(app.getHttpServer())
-          .get(route + key)
-          .expect(200);
-        expect(response.headers['content-disposition']).toContain(filename);
-        expect(response.headers['content-length']).toBe('13');
-      }
-    }
   });
 
   it('rejects invalid content and unknown references', async () => {

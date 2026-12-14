@@ -135,38 +135,12 @@ export class FileService {
         }),
       );
 
-    // Older records have a logical hash path and only the object exists.
-    const hasUuidDirectory =
-      path.basename(path.dirname(foundFile.path)) === foundFile.id;
-    const filePath = hasUuidDirectory
-      ? foundFile.path
-      : (foundFile.storagePath ?? foundFile.path);
     const extension = path.extname(foundFile.name).toLowerCase();
     return {
       originalFilename: foundFile.name,
       contentType: allowedMimeTypes[extension] ?? 'application/octet-stream',
-      filePath: await this.resolveDownloadPath(filePath),
+      filePath: foundFile.path,
     };
-  }
-
-  private async resolveDownloadPath(filePath: string): Promise<string> {
-    // Older deployments stored uploads outside the mounted files directory.
-    const legacyRoot = join(process.cwd(), 'upload') + path.sep;
-    if (!filePath.startsWith(legacyRoot)) return filePath;
-
-    const migrated = join(
-      process.cwd(),
-      'files',
-      'legacy-upload',
-      filePath.slice(legacyRoot.length),
-    );
-    try {
-      await fs.promises.access(migrated);
-      return migrated;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      return filePath;
-    }
   }
 
   //------------------------------
