@@ -1,6 +1,6 @@
 import { AssessmentType } from 'src/assessment/entities/assessment-type.entity';
 import { TestcaseGroup } from 'src/test-case/entities/testcase-group.entity';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { assessmentTypes } from './assessment-type';
 
 interface TestcaseGroupSeed {
@@ -8,7 +8,7 @@ interface TestcaseGroupSeed {
   name: string;
   nameFa: string | null;
   legacyId: string | null;
-  description: string | any;
+  description: string | null;
   assessmentTypeId: string;
 }
 
@@ -647,10 +647,8 @@ const testcaseGroups: TestcaseGroupSeed[] = [
   },
 ];
 
-export const TestcaseGroupSeeder = async (datasource: DataSource) => {
-  const repository = datasource.getRepository(TestcaseGroup);
-
-  const active = await datasource.getRepository(AssessmentType).find();
+export async function resolveTestcaseGroups(manager: EntityManager) {
+  const active = await manager.getRepository(AssessmentType).find();
   const ids = new Map(
     assessmentTypes.map(({ id, name }) => [
       id,
@@ -667,20 +665,56 @@ export const TestcaseGroupSeeder = async (datasource: DataSource) => {
     return { ...seed, assessmentTypeId };
   });
 
-  for (const element of groups) {
-    const record = await repository.findOne({
-      where: { id: element.id },
-      withDeleted: true,
-    });
-
-    if (record) {
-      repository.merge(record, element);
-      await repository.save(record);
-      continue;
+  // Match the active unique index. Imported groups can have different UUIDs.
+  const existing = await manager.getRepository(TestcaseGroup).find({
+    where: [
+      { name: In(groups.map((group) => group.name)) },
+      { id: In(groups.map((group) => group.id)) },
+    ],
+    withDeleted: true,
+  });
+  return groups.map((seed) => {
+    const match = existing.find(
+      (row) =>
+        !row.deletedAt &&
+        row.name === seed.name &&
+        row.assessmentTypeId === seed.assessmentTypeId,
+    );
+    const record = match ?? existing.find((row) => row.id === seed.id);
+    if (
+      record &&
+      (record.name !== seed.name ||
+        record.assessmentTypeId !== seed.assessmentTypeId)
+    ) {
+      throw new Error(
+        `Testcase group ID ${seed.id} is already used by another group`,
+      );
     }
+    return { seed, record };
+  });
+}
 
-    await repository.save(element);
-  }
-
-  return true;
-};
+export const TestcaseGroupSeeder = async (datasource: DataSource) =>
+  datasource.transaction(async (manager) => {
+    const repository = manager.getRepository(TestcaseGroup);
+    const groups = await resolveTestcaseGroups(manager);
+    for (const { seed, record } of groups) {
+      if (record) {
+        const { nameFa, legacyId, description } = seed;
+        await repository.save(
+          repository.merge(record, {
+            nameFa,
+            legacyId,
+            description: description ?? undefined,
+            deletedAt: null,
+          }),
+        );
+      } else {
+        await repository.insert({
+          ...seed,
+          description: seed.description ?? undefined,
+        });
+      }
+    }
+    return true;
+  });

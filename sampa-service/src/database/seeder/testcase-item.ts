@@ -1,5 +1,6 @@
 import { TestcaseItem } from 'src/test-case/entities/testcase-item.entity';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
+import { resolveTestcaseGroups } from './testcase-group';
 
 interface TestcaseItemSeed {
   id: string;
@@ -17,7 +18,7 @@ interface TestcaseItemSeed {
   isOptional: boolean;
   isEnabled: boolean;
   attachments?: string[];
-  testcaseGroupId?: string;
+  testcaseGroupId: string;
 }
 
 const testcaseItems: TestcaseItemSeed[] = [
@@ -3557,23 +3558,47 @@ const testcaseItems: TestcaseItemSeed[] = [
   },
 ];
 
-export const TestcaseItemSeeder = async (datasource: DataSource) => {
-  const repository = datasource.getRepository(TestcaseItem);
-
-  for (const element of testcaseItems) {
-    const record = await repository.findOne({
-      where: { id: element.id },
+export const TestcaseItemSeeder = async (datasource: DataSource) =>
+  datasource.transaction(async (manager) => {
+    const repository = manager.getRepository(TestcaseItem);
+    const groups = await resolveTestcaseGroups(manager);
+    const groupIds = new Map(
+      groups.map(({ seed, record }) => [
+        seed.id,
+        record && !record.deletedAt ? record.id : undefined,
+      ]),
+    );
+    const existing = await repository.find({
+      where: [
+        { name: In(testcaseItems.map((item) => item.name)) },
+        { id: In(testcaseItems.map((item) => item.id)) },
+      ],
       withDeleted: true,
     });
 
-    if (record) {
-      repository.merge(record, element);
-      await repository.save(record);
-      continue;
+    for (const seed of testcaseItems) {
+      const testcaseGroupId = groupIds.get(seed.testcaseGroupId);
+      if (!testcaseGroupId) {
+        throw new Error(
+          `Missing group for ${seed.name}. Run TestcaseGroupSeeder first.`,
+        );
+      }
+      // Item names are unique across all active groups.
+      const record =
+        existing.find((row) => !row.deletedAt && row.name === seed.name) ??
+        existing.find((row) => row.id === seed.id);
+      if (record && record.name !== seed.name) {
+        throw new Error(
+          `Testcase item ID ${seed.id} is already used by another item`,
+        );
+      }
+      const item = {
+        ...seed,
+        id: record?.id ?? seed.id,
+        testcaseGroupId,
+        deletedAt: null,
+      };
+      await repository.save(record ? repository.merge(record, item) : item);
     }
-
-    await repository.save(element);
-  }
-
-  return true;
-};
+    return true;
+  });
