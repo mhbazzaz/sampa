@@ -1,5 +1,7 @@
+import { AssessmentType } from 'src/assessment/entities/assessment-type.entity';
 import { TestcaseGroup } from 'src/test-case/entities/testcase-group.entity';
 import { DataSource } from 'typeorm';
+import { assessmentTypes } from './assessment-type';
 
 interface TestcaseGroupSeed {
   id: string;
@@ -7,7 +9,7 @@ interface TestcaseGroupSeed {
   nameFa: string | null;
   legacyId: string | null;
   description: string | any;
-  assessmentTypeId?: string | any;
+  assessmentTypeId: string;
 }
 
 const testcaseGroups: TestcaseGroupSeed[] = [
@@ -648,7 +650,24 @@ const testcaseGroups: TestcaseGroupSeed[] = [
 export const TestcaseGroupSeeder = async (datasource: DataSource) => {
   const repository = datasource.getRepository(TestcaseGroup);
 
-  for (const element of testcaseGroups) {
+  const active = await datasource.getRepository(AssessmentType).find();
+  const ids = new Map(
+    assessmentTypes.map(({ id, name }) => [
+      id,
+      active.find((type) => type.name === name)?.id,
+    ]),
+  );
+  const groups = testcaseGroups.map((seed) => {
+    const assessmentTypeId = ids.get(seed.assessmentTypeId);
+    if (!assessmentTypeId) {
+      throw new Error(
+        `Missing assessment type for testcase group ${seed.name}. Run AssessmentTypeSeeder first.`,
+      );
+    }
+    return { ...seed, assessmentTypeId };
+  });
+
+  for (const element of groups) {
     const record = await repository.findOne({
       where: { id: element.id },
       withDeleted: true,
