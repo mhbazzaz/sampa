@@ -1,3 +1,4 @@
+import { applicantData, assetData, layerNames, requestLayerNames } from '../helpers/notification-data';
 import {
   BadRequestException,
   ForbiddenException,
@@ -387,6 +388,10 @@ export class AssessmentRequestService {
           },
           Template_Data: {
             RequestNumber: createdRequest.requestNumber,
+            AssetName: assetToAudit.title,
+            AssetBaseline: assetToAuditBaseline,
+            AssessmentLayers: layerNames(assessmentTypes),
+            Applicant: { OrganizationUnit: member.departmentName ?? '' },
             ApplicantName: applicantName,
             SubmissionDateTime: this.formatJalaliDateTime(new Date()),
             RequestUrl: requestUrl,
@@ -640,6 +645,7 @@ export class AssessmentRequestService {
         requestId,
         member,
         memberRoles,
+        ['asset', 'applicant', 'assessmentLayers.assessmentType'],
       );
 
     if (!request) {
@@ -728,10 +734,10 @@ export class AssessmentRequestService {
     });
 
     if (data.action === ActionEnum.DraftRegister) {
-      await this.sendDraftRegisterNotification(request, member);
+      await this.sendDraftRegisterNotification(request);
     }
     if (data.action === ActionEnum.SubmittedApprove) {
-      await this.sendSubmittedApproveNotification(request, member);
+      await this.sendSubmittedApproveNotification(request);
     }
     if (data.action === ActionEnum.SubmittedDecline) {
       await this.sendSubmittedDeclineNotification(request, member);
@@ -1032,7 +1038,12 @@ export class AssessmentRequestService {
   ) {
     const request = await this.assessmentRequestRepository.findOne({
       where: { id: requestId },
-      relations: { applicant: true, applicantManager: true },
+      relations: {
+        applicant: true,
+        applicantManager: true,
+        asset: true,
+        assessmentLayers: { assessmentType: true },
+      },
     });
 
     if (data.action === ActionEnum.OnboardingFinalizeSpecs) {
@@ -2979,6 +2990,7 @@ export class AssessmentRequestService {
       where: { id },
       relations: {
         assessmentLayers: true,
+        asset: true,
         applicant: true,
         applicantManager: true,
       },
@@ -3090,6 +3102,7 @@ export class AssessmentRequestService {
       where: { id },
       relations: {
         assessmentLayers: true,
+        asset: true,
         applicant: true,
         applicantManager: true,
       },
@@ -3259,6 +3272,7 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
+          ...assetData(request),
           CancellationDateTime: this.formatJalaliDateTime(cancellationDateTime),
         },
       },
@@ -3349,7 +3363,6 @@ export class AssessmentRequestService {
 
   private async sendDraftRegisterNotification(
     request: AssessmentRequest,
-    member: Member,
   ): Promise<void> {
     if (!this.notificationService.isEnabled()) {
       return;
@@ -3370,9 +3383,6 @@ export class AssessmentRequestService {
       );
     }
 
-    const applicantName =
-      `${member.firstName ?? ''} ${member.lastName ?? ''}`.trim();
-
     const submissionDateTime = new Date().toISOString();
     const requestUrl = Dotenv.instance.env.CARTABLE_URL;
     const applicantManagerEmail = `k_hayrapetian@isc.co.ir`;
@@ -3387,7 +3397,9 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
-          ApplicantName: applicantName,
+          ...assetData(request),
+          AssessmentLayers: requestLayerNames(request),
+          ...applicantData(request),
           SubmissionDateTime: this.formatJalaliDateTime(new Date()),
           RequestUrl: requestUrl,
         },
@@ -3400,7 +3412,6 @@ export class AssessmentRequestService {
   //------------------------------
   private async sendSubmittedApproveNotification(
     request: AssessmentRequest,
-    member: Member,
   ): Promise<void> {
     if (!this.notificationService.isEnabled()) {
       return;
@@ -3434,9 +3445,6 @@ export class AssessmentRequestService {
     const stoEmails = `m_bazzaz@isc.co.ir`;
     const recipientEmails = [cisoEmails, stoEmails];
 
-    const applicantName =
-      `${member.firstName ?? ''} ${member.lastName ?? ''}`.trim();
-
     await this.notificationService.sendNotification({
       sourceId: request.id,
       eventTypeId: notificationEvent.id,
@@ -3447,10 +3455,8 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
-          ApplicantName: applicantName,
-          Applicant: {
-            OrganizationUnit: member.departmentName,
-          },
+          AssetName: request.asset?.title ?? '',
+          ...applicantData(request),
           ApprovalDateTime: this.formatJalaliDateTime(request.updatedAt),
           RequestUrl: requestUrl,
         },
@@ -3507,6 +3513,7 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
+          ...assetData(request),
           ApplicantManagerName: applicantManagerName,
           DeclineDateTime: this.formatJalaliDateTime(new Date()),
           LatestRequestComment: comments[0][0].comment,
@@ -3564,6 +3571,8 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
+          ...assetData(request),
+          ApplicantName: applicantData(request).ApplicantName,
           DisapproveDateTime: this.formatJalaliDateTime(
             request.updatedAt ?? new Date(),
           ),
@@ -3615,6 +3624,7 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
+          ...assetData(request),
           ClosureDateTime: this.formatJalaliDateTime(closureDateTime),
         },
       },
@@ -3663,6 +3673,9 @@ export class AssessmentRequestService {
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
+          ...assetData(request),
+          ...applicantData(request),
+          AssessmentLayer: requestLayerNames(request),
           ReopenDateTime: this.formatJalaliDateTime(reopenDateTime),
         },
       },

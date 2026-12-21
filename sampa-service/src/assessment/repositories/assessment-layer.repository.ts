@@ -1,3 +1,4 @@
+import { assetData } from '../helpers/notification-data';
 import {
   BadRequestException,
   Injectable,
@@ -375,6 +376,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
     const pendingNotifications: Array<{
       request: AssessmentRequest;
       sam: Member;
+      assessmentLayer: string;
     }> = [];
 
     try {
@@ -386,7 +388,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
 
         const layer = await this.findOne({
           where: { id: element.layerId },
-          relations: { assessmentRequest: true, state: true },
+          relations: { assessmentRequest: true, assessmentType: true, state: true },
         });
 
         if (!layer) {
@@ -535,6 +537,8 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
             pendingNotifications.push({
               request,
               sam,
+              assessmentLayer:
+                layer.assessmentType?.description || layer.assessmentType?.name || '',
             });
           }
         }
@@ -556,6 +560,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
         await this.sendSamAssignedNotification(
           notification.request,
           notification.sam,
+          notification.assessmentLayer,
         );
       } catch (error) {
         console.log(
@@ -1622,6 +1627,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
         : `${assessmentLayers.slice(0, -1).join(', ')} / ${assessmentLayers[assessmentLayers.length - 1]}`;
 
     const acceptanceDateTime = request.updatedAt ?? new Date();
+    const timestamp = this.formatJalaliDateTime(acceptanceDateTime);
 
     await this.notificationService.sendNotification({
       sourceId: request.id,
@@ -1633,7 +1639,10 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
-          AcceptionDateTime: this.formatJalaliDateTime(acceptanceDateTime),
+          ...assetData(request),
+          // The exported HTML and required schema use different spellings.
+          AcceptionDateTime: timestamp,
+          AccpetionDateTime: timestamp,
           AssessmentLayers: formattedAssessmentLayers,
         },
       },
@@ -1646,6 +1655,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
   private async sendSamAssignedNotification(
     request: AssessmentRequest,
     sam: Member,
+    assessmentLayer: string,
   ): Promise<void> {
     if (!this.notificationService.isEnabled()) {
       return;
@@ -1687,6 +1697,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
         },
         Template_Data: {
           RequestNumber: request.requestNumber,
+          AssessmentLayer: assessmentLayer,
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           ApplicantName: applicantName,

@@ -4,25 +4,27 @@ import { EventType } from 'src/event-type/entities/event-type.entity';
 import { DataSource } from 'typeorm';
 
 function buildEmailTemplate(opts: {
+  documentTitle: string;
+  brand: string;
+  detailsTitle: string;
+  negative: boolean;
   titleText: string;
   subtitleText: string;
-  accentColor: string;
-  bannerColor: string;
-  bannerBorderColor: string;
   salutation: string;
   introParagraph: string;
   bannerContent: string;
   detailRows: { label: string; value: string }[];
-  closingNote: string;
 }): string {
+  const accent = opts.negative ? '#c0392b' : '#087e8b';
+  const tint = opts.negative ? '#fdf2f0' : '#f3f7fb';
   const EMAIL_FONT = "'B Nazanin', Tahoma, serif";
 
   const rows = opts.detailRows
     .map(
       (r, i) =>
-        `<tr style="background-color:${i % 2 === 0 ? '#f7f9fb' : '#ffffff'};" dir="rtl">` +
-        `<td dir="rtl" align="right" style="width:32%;padding:13px 16px;border-bottom:1px solid #e3e8ee;font-family:${EMAIL_FONT};font-size:16px;font-weight:600;color:#526174;text-align:right;direction:rtl;">${r.label}</td>` +
-        `<td dir="rtl" align="right" style="padding:13px 16px;border-bottom:1px solid #e3e8ee;font-family:${EMAIL_FONT};font-size:16px;color:#263746;text-align:right;direction:rtl;">${r.value}</td>` +
+        `<tr class="detail" style="background-color:${i % 2 === 0 ? '#f7f9fb' : '#ffffff'};" dir="rtl">` +
+        `<td dir="rtl" align="right" style="width:42%;vertical-align:top;line-height:1.7;padding:12px 14px;border-bottom:1px solid #e3e8ee;font-family:${EMAIL_FONT};font-size:16px;font-weight:600;color:#526174;text-align:right;direction:rtl;">${r.label}</td>` +
+        `<td dir="rtl" align="right" style="vertical-align:top;line-height:1.7;padding:12px 14px;border-bottom:1px solid #e3e8ee;font-family:${EMAIL_FONT};font-size:16px;color:#263746;text-align:right;direction:rtl;">${r.value}</td>` +
         `</tr>`,
     )
     .join('');
@@ -30,28 +32,29 @@ function buildEmailTemplate(opts: {
   return (
     `<!DOCTYPE html><html lang="fa" dir="rtl"><head>` +
     `<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">` +
-    `<title>${opts.titleText}</title>` +
+    `<title>${opts.documentTitle}</title>` +
     `<style type="text/css">` +
     `html,body{margin:0!important;padding:0!important;width:100%!important;min-width:100%!important;` +
     `font-family:${EMAIL_FONT}!important;background-color:#eef2f6!important;` +
     `direction:rtl!important;text-align:right!important;` +
     `-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}` +
     `table{border-collapse:collapse!important;border-spacing:0!important;mso-table-lspace:0pt;mso-table-rspace:0pt;}` +
-    `td,th{overflow-wrap:break-word;word-wrap:break-word;direction:rtl;}` +
+    `td,th{overflow-wrap:anywhere;word-wrap:break-word;direction:rtl;}` +
     `body>table{width:100%!important;max-width:100%!important;margin:0!important;}` +
     `p,h1,h2,td{font-family:${EMAIL_FONT}!important;direction:rtl;text-align:right;}` +
     `@media only screen and (max-width:600px){` +
     `.px-band{padding-left:20px!important;padding-right:20px!important;}` +
+    `tr.detail td{padding:10px 8px!important;font-size:15px!important;}` +
     `h1{font-size:24px!important;line-height:32px!important;}}` +
     `</style></head>` +
     `<body dir="rtl" style="margin:0;padding:0;background-color:#eef2f6;font-family:${EMAIL_FONT};color:#263746;direction:rtl;text-align:right;">` +
     // Top accent bar
-    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${opts.accentColor};">` +
+    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${accent};">` +
     `<tr><td height="6" style="height:6px;line-height:6px;font-size:0;">&nbsp;</td></tr></table>` +
     // Header band
-    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${opts.accentColor};">` +
+    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${accent};">` +
     `<tr><td class="px-band" dir="rtl" align="right" style="padding:32px 40px;text-align:right;direction:rtl;font-family:${EMAIL_FONT};">` +
-    `<p dir="rtl" style="margin:0 0 8px;font-size:15px;font-weight:700;letter-spacing:0;color:#ffffff;text-align:right;">سامانه مدیریت ارزیابی امنیتی (سمپا)</p>` +
+    `<p dir="rtl" style="margin:0 0 8px;font-size:15px;font-weight:700;letter-spacing:0;color:#ffffff;text-align:right;">${opts.brand}</p>` +
     `<h1 dir="rtl" style="margin:0;font-size:26px;font-weight:700;color:#ffffff;line-height:1.5;text-align:right;">${opts.titleText}</h1>` +
     `<p dir="rtl" style="margin:10px 0 0;font-size:17px;color:#ffffff;text-align:right;">${opts.subtitleText}</p>` +
     `</td></tr></table>` +
@@ -59,18 +62,17 @@ function buildEmailTemplate(opts: {
     `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#ffffff;">` +
     `<tr><td class="px-band" dir="rtl" align="right" style="padding:36px 40px 12px;text-align:right;direction:rtl;font-family:${EMAIL_FONT};">` +
     `<p dir="rtl" style="margin:0 0 20px;font-size:18px;font-weight:600;color:#263746;text-align:right;">${opts.salutation}</p>` +
+    `<p dir="rtl" style="margin:0 0 20px;font-family:${EMAIL_FONT};font-size:18px;line-height:1.8;color:#263746;text-align:right;">${opts.introParagraph}</p>` +
     // Notification banner
-    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${opts.bannerColor};border-right:5px solid ${opts.bannerBorderColor};">` +
+    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${tint};border-right:5px solid ${accent};">` +
     `<tr><td dir="rtl" align="right" style="padding:16px 20px;font-family:${EMAIL_FONT};font-size:18px;line-height:1.8;color:#263746;text-align:right;direction:rtl;">${opts.bannerContent}</td></tr></table>` +
-    `<p dir="rtl" style="margin:24px 0 8px;font-family:${EMAIL_FONT};font-size:18px;line-height:1.8;color:#263746;text-align:right;">${opts.introParagraph}</p>` +
     `</td></tr>` +
     // Details table
     `<tr><td class="px-band" dir="rtl" style="padding:8px 40px 32px;text-align:right;direction:rtl;">` +
-    `<h2 dir="rtl" style="margin:0 0 14px;font-family:${EMAIL_FONT};font-size:20px;font-weight:700;color:${opts.accentColor};padding-bottom:10px;border-bottom:3px solid ${opts.accentColor};text-align:right;">جزئیات درخواست</h2>` +
-    `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #e3e8ee;direction:rtl;">` +
+    `<h2 dir="rtl" style="margin:0 0 14px;font-family:${EMAIL_FONT};font-size:20px;font-weight:700;color:${accent};padding-bottom:10px;border-bottom:3px solid ${accent};text-align:right;">${opts.detailsTitle}</h2>` +
+    `<table dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid #e3e8ee;direction:rtl;">` +
     rows +
     `</table>` +
-    `<p dir="rtl" style="margin:20px 0 0;font-family:${EMAIL_FONT};font-size:16px;line-height:1.8;color:#687789;text-align:right;">${opts.closingNote}</p>` +
     `</td></tr></table>` +
     // Footer
     `<table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f1f3f5;border-top:1px solid #e3e8ee;">` +
@@ -89,6 +91,7 @@ function buildDataSchema(opts: {
     string,
     {
       type: string;
+      format?: string;
       properties?: Record<string, { type: string }>;
       required?: string[];
     }
@@ -179,41 +182,40 @@ const eventTypes: {
   defaultScheduleCronType: ScheduleCronType;
   providerKey: ProviderTypeEnum;
 }[] = [
-  // ─── 01. SAM Acceptance ──────────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '017f94da-0f13-4abb-a36d-011ffe69baff',
     code: 'ASSESSMENT_REQUEST_SAM_ACCEPTANCE',
     name: 'Assessment Request SAM Acceptance',
-    nameFa:
-      'اعلام اتمام ارزیابی لایه و انتظار برای تأیید مسئول مدیریت ارزیابی امنیتی',
+    nameFa: 'اعلام اتمام ارزیابی لایه و انتظار برای تأیید سرپرست لایه',
     description:
       'Notifies the Security Assessment Manager when assessment on a layer has been completed and is waiting for their acceptance.',
     dataSchema: buildDataSchema({
       subject: 'Assessment Completed — SAM Acceptance Required',
       templateHtml: buildEmailTemplate({
-        titleText: 'اتمام ارزیابی',
-        subtitleText: 'در انتظار تأیید مسئول مدیریت ارزیابی امنیتی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مسئول مدیریت ارزیابی امنیتی گرامی،',
-        bannerContent:
-          '<strong>اقدام موردنیاز:</strong> ارزیابی لایه <strong>{{AssessmentLayer}}</strong> برای درخواست شماره <strong>{{RequestNumber}}</strong> به پایان رسیده و در انتظار تأیید شماست.',
+        negative: false,
+        documentTitle: 'اتمام ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'اتمام ارزیابی امنیتی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار پذیرش سرپرست',
+        salutation: 'سرپرست گرامی،',
         introParagraph:
-          'لطفاً جزئیات ارزیابی تکمیل‌شده را در ادامه بررسی کرده و تأیید خود را در سامپا ثبت کنید.',
+          'ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} در لایه {{AssessmentLayer}}  پایان یافته و توسط ناظر مرتبط تائید شده است. ',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده جزئیات ارزیابی انجام شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان تکمیل',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (تائید ناظر)',
             value: '{{LayerAssessmentCompletedAcceptDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی ارزیابی تکمیل‌شده و انجام اقدام لازم جهت تأیید، به درخواست مربوطه در سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -231,8 +233,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 02. Layer Review Needs Modifications ────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '0f85d6fb-a430-4758-87cc-6a6ccded5f94',
@@ -244,27 +244,29 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Layer Review — Modifications Required',
       templateHtml: buildEmailTemplate({
-        titleText: 'نیاز به اصلاح بازبینی ارزیابی',
-        subtitleText: 'اطلاع‌رسانی درخواست ارزیابی',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
-        salutation: 'مسئول مدیریت ارزیابی امنیتی گرامی،',
+        negative: true,
+        documentTitle: 'نیاز به اصلاح بازبینی ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عودت ارزیابی امنیتی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار بازبینی مجدد',
+        salutation: 'ناظر گرامی،',
+        introParagraph:
+          'ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} در لایه {{AssessmentLayer}} سرپرست ارزیابی لایه عودت داده شده است.',
         bannerContent:
-          '<strong>نیازمند توجه:</strong> بازبینی لایه <strong>{{AssessmentLayer}}</strong> انجام شده و نیازمند اصلاح است. لطفاً ارزیابی را بررسی کرده و اقدامات لازم را انجام دهید.',
-        introParagraph: 'درخواست ارزیابی زیر نیازمند بررسی و اقدام شماست:',
+          'اقدام مورد انتظار: جهت بررسی مجدد و مشاهده ملاحظات ثبت شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان بازبینی',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (عودت درخواست توسط سرپرست)',
             value: '{{LayerAssessmentReviewNeedModificationsDateTime}}',
           },
         ],
-        closingNote:
-          'لطفاً موارد اصلاحی اعلام‌شده را بررسی کرده و اقدامات موردنیاز را در سامپا انجام دهید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -282,8 +284,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 03. Supervisor Assigned ─────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '12a3e6c7-a917-4e5c-a845-9cfb872ec436',
@@ -295,32 +295,34 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'You Have Been Assigned as an Assessment Supervisor',
       templateHtml: buildEmailTemplate({
-        titleText: 'تخصیص سرپرست ارزیابی',
-        subtitleText: 'سامانه مدیریت ارزیابی امنیتی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'سرپرست گرامی،',
+        negative: false,
+        documentTitle: 'تخصیص سرپرست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'تخصیص ناظر ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'اطلاع رسانی',
+        salutation: 'ناظر گرامی،',
+        introParagraph:
+          'اختصاص شما به عنوان ناظر ارزیابی لایه {{AssessmentLayer}} برای درخواست به شماره {{RequestNumber}} با موفقیت انجام شد.',
         bannerContent:
-          '<strong>اطلاع‌رسانی تخصیص:</strong> شما به‌عنوان سرپرست لایه <strong>{{AssessmentLayer}}</strong> منصوب شده‌اید.',
-        introParagraph: 'لطفاً جزئیات درخواست ارزیابی را در ادامه بررسی کنید.',
+          'اقدام مورد انتظار: برای مشاهده جزئیات درخواست به بخش درخواست‌ها در سامانه سمپا مراجعه فرمایید. ارجاعات آتی برای درخواست اشاره شده اطلاع رسانی خواهد شد.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          { label: 'نام متقاضی', value: '{{ApplicantName}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'واحد سازمانی متقاضی',
-            value: '{{Applicant.OrganizationUnit}}',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
           },
           {
-            label: 'تاریخ و زمان ثبت درخواست',
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اختصاص شما به تیم ارزیابی)',
             value: '{{SubmissionDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی درخواست و انجام مسئولیت‌های مربوط به سرپرستی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -346,8 +348,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 04. Layer Report Referred for Remediation ───────────────────────────
   {
     ...BASE_ENTRY,
     id: '284d9350-34c9-4c51-8963-1e05f1724b70',
@@ -359,28 +359,30 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Report Referred for Remediation',
       templateHtml: buildEmailTemplate({
-        titleText: 'گزارش ارزیابی - نیازمند رفع آسیب‌پذیری',
-        subtitleText: 'اقدام موردنیاز از سوی متقاضی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
+        negative: false,
+        documentTitle: 'گزارش ارزیابی - نیازمند رفع آسیب‌پذیری',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'ارجاع گزارش ارزیابی امنیتی لایه {{AssessmentLayer}}',
+        subtitleText:
+          'در انتظار رفع آسیب پذیری‌ها / موارد عدم انطباق توسط متقاضی',
         salutation: 'متقاضی گرامی،',
-        bannerContent:
-          '<strong>نیازمند رفع آسیب‌پذیری:</strong> گزارش ارزیابی لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> صادر شده و برای رفع آسیب‌پذیری به شما ارجاع داده شده است.',
         introParagraph:
-          'لطفاً جزئیات گزارش را در ادامه بررسی کرده و فرایند رفع آسیب‌پذیری را در سامپا پیگیری کنید.',
+          'گزارش ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} منتشر شده و توسط مسئول متقاضی به شما ارجاع شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده آسیب پذیری‌های اعلام شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به رفع آنها اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان ارجاع',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (ارجاع مسئول متقاضی)',
             value: '{{LayerReportIssuedReferDateTime}}',
           },
         ],
-        closingNote:
-          'برای مشاهده گزارش ارزیابی و آغاز مراحل رفع آسیب‌پذیری، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -398,8 +400,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 05. Auditor Assigned ────────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '307c4ad1-cda6-46e5-b930-493ebb136a82',
@@ -411,32 +411,37 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'You Have Been Assigned as an Auditor',
       templateHtml: buildEmailTemplate({
-        titleText: 'تخصیص ارزیاب ارزیابی',
-        subtitleText: 'سامانه مدیریت ارزیابی امنیتی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
+        negative: false,
+        documentTitle: 'تخصیص ارزیاب ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'تخصیص ارزیاب لایه {{AssessmentLayer}}',
+        subtitleText: 'اطلاع رسانی',
         salutation: 'ارزیاب گرامی،',
+        introParagraph:
+          'اختصاص شما به عنوان ارزیاب لایه {{AssessmentLayer}} برای درخواست به شماره {{RequestNumber}} با موفقیت انجام شد.',
         bannerContent:
-          '<strong>اطلاع‌رسانی تخصیص:</strong> شما به‌عنوان ارزیاب لایه <strong>{{AssessmentLayer}}</strong> منصوب شده‌اید.',
-        introParagraph: 'لطفاً جزئیات درخواست ارزیابی را در ادامه بررسی کنید.',
+          'اقدام مورد انتظار: برای مشاهده جزئیات درخواست به کارتابل خود در سامانه سمپا مراجعه فرمایید. ارجاعات آتی برای درخواست اشاره شده اطلاع رسانی خواهد شد.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          { label: 'نام متقاضی', value: '{{ApplicantName}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'واحد سازمانی متقاضی',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{ApplicantName}}',
+          },
+          {
+            label: 'نام متقاضی درخواست ارزیابی',
             value: '{{Applicant.OrganizationUnit}}',
           },
           {
-            label: 'تاریخ و زمان ثبت درخواست',
+            label: 'تاریخ و زمان آخرین اقدام (اختصاص شما به تیم ارزیابی)',
             value: '{{SubmissionDateTime}}',
           },
         ],
-        closingNote:
-          'برای مشاهده جزئیات درخواست و آغاز فرایند ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -462,8 +467,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 06. Layer Review Accepted ───────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '3ab41ff6-27ba-44ef-942e-0b9f25611677',
@@ -475,27 +478,29 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Layer Review Accepted',
       templateHtml: buildEmailTemplate({
-        titleText: 'تأیید بازبینی لایه ارزیابی',
-        subtitleText: 'اطلاع‌رسانی وضعیت درخواست ارزیابی به مدیر متقاضی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مدیر متقاضی گرامی،',
+        negative: false,
+        documentTitle: 'تأیید بازبینی لایه ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'انتشار گزارش ارزیابی برای لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار بررسی گزارش ارزیابی توسط مسئول متقاضی',
+        salutation: 'مسئول متقاضی گرامی،',
+        introParagraph:
+          'گزارش ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} منتشر شده است.',
         bannerContent:
-          '<strong>بازبینی تأیید شد:</strong> مسئول مدیریت ارزیابی امنیتی، بازبینی لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> را تأیید کرده است.',
-        introParagraph: 'جزئیات ارزیابی در ادامه ارائه شده است.',
+          'اقدام مورد انتظار: برای بررسی آسیب پذیری‌های اعلام شده به کارتابل خود در سامانه سمپا مراجعه نموده و جهت رفع آنها درخواست را به متقاضی ارجاع دهید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان تأیید',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ آخرین اقدام (انتشار گزارش ارزیابی)',
             value: '{{LayerAssessmentReviewAcceptDateTime}}',
           },
         ],
-        closingNote:
-          'برای مشاهده جزئیات بیشتر این درخواست ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -513,8 +518,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 07. Onboarding Finalized ────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '3d6c75a7-6328-4ccc-b4b4-38333333c272',
@@ -526,46 +529,46 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Onboarding Session Finalized — Assessment Starting',
       templateHtml: buildEmailTemplate({
-        titleText: 'پایان جلسه شناخت و آغاز ارزیابی',
-        subtitleText: 'فرایند ارزیابی آماده شروع است',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'متقاضی و اعضای تیم ارزیابی گرامی،',
+        negative: false,
+        documentTitle: 'پایان جلسه شناخت و آغاز ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'پایان جلسه شناخت ',
+        subtitleText: 'در انتظار تامین پیش نیازهای ارزیابی توسط متقاضی',
+        salutation: 'متقاضی و مسئول متقاضی گرامی،',
+        introParagraph:
+          'جلسه شناخت برای ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} پایان یافته و فرآیند ارزیابی پس از فراهم شدن کلیه پیش نیازهای محیط ارزیابی (مشخص شده در درخواست) آغاز خواهد شد. ',
         bannerContent:
-          '<strong>آغاز ارزیابی:</strong> جلسه شناخت مربوط به درخواست شماره <strong>{{RequestNumber}}</strong> نهایی شده است و فرایند ارزیابی آغاز می‌شود.',
-        introParagraph: 'جزئیات ارزیابی در ادامه ارائه شده است.',
+          'اقدام مورد انتظار: لازم است کلیه پیش نیازهای محیط ارزیابی توسط متقاضی تامین شده باشد، در غیر این صورت درخواست ارزیابی عودت داده خواهد شد. پس از اتمام ارزیابی و اخذ تائیدیه‌های لازم، گزارش ارزیابی منتشر و در اختیار شما قرار خواهد گرفت.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          { label: 'لایه‌های ارزیابی', value: '{{AssessmentLayers}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان نهایی‌سازی جلسه شناخت',
-            value: '{{OnboardingFinalizeSpecsDateTime}}',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (پایان جلسه شناخت)',
+            value: '{{OnboardingFinalizedDateTime}}',
           },
         ],
-        closingNote:
-          'برای پیگیری روند پیشرفت این درخواست ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
         AssetName: { type: 'string' },
         AssetBaseline: { type: 'string' },
-        AssessmentLayers: { type: 'string' },
-        OnboardingFinalizeSpecsDateTime: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        OnboardingFinalizedDateTime: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
         'AssetName',
         'AssetBaseline',
-        'AssessmentLayers',
-        'OnboardingFinalizeSpecsDateTime',
+        'AssessmentLayer',
+        'OnboardingFinalizedDateTime',
       ],
     }),
   },
-
-  // ─── 08. Layer Review Finished ───────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '4ed03115-c095-497b-a343-5536626f2544',
@@ -577,31 +580,34 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Layer Review Finished',
       templateHtml: buildEmailTemplate({
-        titleText: 'اتمام بازبینی لایه ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به ذی‌نفعان درخواست ارزیابی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'ذی‌نفعان محترم ارزیابی،',
+        negative: false,
+        documentTitle: 'اتمام بازبینی لایه ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'اعلام اتمام ارزیابی لایه(ها) {{AssessmentLayers}}',
+        subtitleText: 'اطلاع‌رسانی',
+        salutation: 'ذی‌نفعان محترم،',
+        introParagraph:
+          'فرآیند ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه(های) {{AssessmentLayers}} به اتمام رسید.',
         bannerContent:
-          '<strong>بازبینی تکمیل شد:</strong> بازبینی لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> به پایان رسیده است.',
-        introParagraph: 'جزئیات بازبینی در ادامه ارائه شده است.',
+          'اقدام مورد انتظار: برای مشاهده نتایج ارزیابی به بخش درخواست‌ها در سامانه سمپا مراجعه فرمایید. ',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
           {
-            label: 'تاریخ و زمان اتمام بازبینی',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه(های) مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اعلام اتمام ارزیابی)',
             value: '{{LayerAssessmentReviewFinishDateTime}}',
           },
         ],
-        closingNote:
-          'برای مشاهده جزئیات بیشتر این درخواست ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
         AssessmentLayer: { type: 'string' },
+        AssessmentLayers: { type: 'string' },
         AssetName: { type: 'string' },
         AssetBaseline: { type: 'string' },
         LayerAssessmentReviewFinishDateTime: { type: 'string' },
@@ -609,13 +615,13 @@ const eventTypes: {
       templateDataRequired: [
         'RequestNumber',
         'AssessmentLayer',
+        'AssessmentLayers',
         'AssetName',
         'AssetBaseline',
         'LayerAssessmentReviewFinishDateTime',
       ],
     }),
   },
-  // ─── 09. Layer Reassessment Requested ────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '5a775bb1-ef63-45be-a2ce-5de43ece2d59',
@@ -627,83 +633,85 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Reassessment Requested for Assessment Layer',
       templateHtml: buildEmailTemplate({
-        titleText: 'درخواست ارزیابی مجدد لایه',
-        subtitleText: 'اقدام موردنیاز از سوی سرپرست ارزیابی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'سرپرست ارزیابی گرامی،',
-        bannerContent:
-          '<strong>درخواست ارزیابی مجدد:</strong> ارزیابی مجدد لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> درخواست شده است.',
+        negative: false,
+        documentTitle: 'درخواست ارزیابی مجدد لایه',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'درخواست ارزیابی مجدد لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار تائید درخواست ارزیابی مجدد',
+        salutation: 'ناظر گرامی،',
         introParagraph:
-          'لطفاً جزئیات زیر را بررسی کرده و فرایند ارزیابی مجدد را در سامپا انجام دهید.',
+          'رفع آسیب پذیری‌های اعلام شده برای {{AssetName}} در شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} انجام شده و درخواست ارزیابی مجدد به شما ارجاع شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: برای بررسی نحوه رفع آسیب پذیری‌ها توسط متقاضی به کارتابل خود در سامانه سمپا مراجعه نموده و در صورت تامین الزامات، جهت ارزیابی مجدد لایه توسط ارزیاب(ها) نسبت به تائید درخواست اقدام فرمایید. ',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان درخواست',
-            value: '{{LayerReEvaluationRequestedDateTime}}',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (درخواست ارزیابی مجدد)',
+            value: '{{ReviewLayerRemediatesApproveDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی درخواست ارزیابی مجدد و انجام اقدامات مربوطه، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
         AssessmentLayer: { type: 'string' },
         AssetName: { type: 'string' },
         AssetBaseline: { type: 'string' },
-        LayerReEvaluationRequestedDateTime: { type: 'string' },
+        ReviewLayerRemediatesApproveDateTime: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
         'AssessmentLayer',
         'AssetName',
         'AssetBaseline',
-        'LayerReEvaluationRequestedDateTime',
+        'ReviewLayerRemediatesApproveDateTime',
       ],
     }),
   },
-
-  // ─── 10. SAM Assigned ────────────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '649b5ab8-b29b-4ad0-9e89-e844461dcdf2',
     code: 'ASSESSMENT_REQUEST_SAM_ASSIGNED',
     name: 'Assessment Request SAM Assigned',
-    nameFa: 'اعلام تخصیص مسئول مدیریت ارزیابی امنیتی',
+    nameFa: 'اعلام تخصیص سرپرست لایه',
     description:
       'Notifies the Security Assessment Manager when they are assigned to an assessment layer.',
     dataSchema: buildDataSchema({
       subject: 'You Have Been Assigned as Security Assessment Manager',
       templateHtml: buildEmailTemplate({
-        titleText: 'تخصیص مسئول مدیریت ارزیابی امنیتی',
-        subtitleText: 'سامانه مدیریت ارزیابی امنیتی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مسئول مدیریت ارزیابی امنیتی گرامی،',
+        negative: false,
+        documentTitle: 'تخصیص سرپرست لایه',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'تخصیص سرپرست ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'اطلاع رسانی',
+        salutation: 'سرپرست گرامی،',
+        introParagraph:
+          'اختصاص شما به عنوان سرپرست ارزیابی لایه {{AssessmentLayer}} برای درخواست به شماره {{RequestNumber}} با موفقیت انجام شد.',
         bannerContent:
-          '<strong>اطلاع‌رسانی تخصیص:</strong> شما به‌عنوان مسئول مدیریت ارزیابی امنیتی منصوب شده‌اید.',
-        introParagraph: 'لطفاً جزئیات درخواست ارزیابی را در ادامه بررسی کنید.',
+          'اقدام مورد انتظار: برای مشاهده جزئیات درخواست به بخش درخواست‌ها در سامانه سمپا مراجعه فرمایید. ارجاعات آتی برای درخواست اشاره شده اطلاع رسانی خواهد شد.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          { label: 'نام متقاضی', value: '{{ApplicantName}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'واحد سازمانی متقاضی',
-            value: '{{Applicant.OrganizationUnit}}',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
           },
           {
-            label: 'تاریخ و زمان ثبت درخواست',
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اختصاص شما به تیم ارزیابی)',
             value: '{{SubmissionDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی درخواست و انجام مسئولیت‌های مربوط به نقش مسئول مدیریت ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -716,6 +724,7 @@ const eventTypes: {
           required: ['OrganizationUnit'],
         },
         SubmissionDateTime: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
@@ -727,8 +736,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 11. Layer Remediation Rejected ──────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '7398b10e-51a1-47ea-ad05-c07be0c1909a',
@@ -740,659 +747,29 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Remediation Submission Rejected',
       templateHtml: buildEmailTemplate({
-        titleText: 'رد درخواست رفع آسیب‌پذیری',
-        subtitleText: 'اقدام موردنیاز از سوی متقاضی',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
+        negative: true,
+        documentTitle: 'رد درخواست رفع آسیب‌پذیری',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عدم پذیرش درخواست ارزیابی مجدد لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار بازبینی درخواست توسط متقاضی',
         salutation: 'متقاضی گرامی،',
-        bannerContent:
-          '<strong>درخواست رفع آسیب‌پذیری رد شد:</strong> درخواست شما برای رفع آسیب‌پذیری لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> رد شده است.',
         introParagraph:
-          'لطفاً جزئیات رد درخواست را در ادامه بررسی کرده و اصلاحات لازم را انجام دهید و مجدداً در سامپا ارسال کنید.',
+          'درخواست ارزیابی مجدد {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} عودت داده شد.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت بررسی مجدد و مشاهده ملاحظات ثبت شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به اصلاح موارد مطالبه شده اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
           {
-            label: 'تاریخ و زمان رد درخواست',
-            value: '{{RemediateLayerVulnerabilitiesDeclineDateTime}}',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
           },
-        ],
-        closingNote:
-          'برای مشاهده علت رد درخواست و ارسال مجدد اطلاعات اصلاح‌شده، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        RemediateLayerVulnerabilitiesDeclineDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'RemediateLayerVulnerabilitiesDeclineDateTime',
-      ],
-    }),
-  },
-
-  // ─── 12. Assessment Request Submitted ────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: '7dbd2f1b-5cc1-4e69-960b-1bf4b92b51be',
-    code: 'ASSESSMENT_REQUEST_SUBMITTED',
-    name: 'Assessment Request Submitted',
-    nameFa: 'ثبت درخواست ارزیابی',
-    description:
-      'Notifies the Applicant Manager when an Assessment Request is submitted and awaiting approval.',
-    dataSchema: buildDataSchema({
-      subject: 'Approval Required — Assessment Request Submitted',
-      templateHtml: buildEmailTemplate({
-        titleText: 'درخواست ارزیابی - نیازمند تأیید',
-        subtitleText: 'درخواست ارزیابی جدید در انتظار تأیید شماست',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مدیر متقاضی گرامی،',
-        bannerContent:
-          '<strong>نیازمند تأیید:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> توسط <strong>{{ApplicantName}}</strong> ثبت شده و در انتظار تأیید شماست.',
-        introParagraph:
-          'لطفاً جزئیات درخواست را در ادامه بررسی کرده و اقدام لازم برای تأیید آن را در سامپا انجام دهید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'متقاضی', value: '{{ApplicantName}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان ثبت درخواست',
-            value: '{{SubmissionDateTime}}',
-          },
-        ],
-        closingNote:
-          'لطفاً در اولین فرصت به درخواست ارزیابی ثبت‌شده در سامپا مراجعه و آن را بررسی کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        ApplicantName: { type: 'string' },
-        SubmissionDateTime: { type: 'string' },
-        RequestUrl: { type: 'string', format: 'uri' } as any,
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'ApplicantName',
-        'SubmissionDateTime',
-        'RequestUrl',
-      ],
-    }),
-  },
-
-  // ─── 13. Assessment Request Accepted ─────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: '97ca6eee-d29a-4b9c-b1f3-cb019bbe33a4',
-    code: 'ASSESSMENT_REQUEST_ACCEPTED',
-    name: 'Assessment Request Accepted',
-    nameFa: 'پذیرش درخواست ارزیابی',
-    description:
-      'Notifies the Applicant and Applicant Manager when an assessment request is accepted for assessment.',
-    dataSchema: buildDataSchema({
-      subject: 'Assessment Request Accepted',
-      templateHtml: buildEmailTemplate({
-        titleText: 'پذیرش درخواست ارزیابی',
-        subtitleText: 'درخواست شما برای انجام ارزیابی پذیرفته شده است',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'متقاضی و مدیر متقاضی گرامی،',
-        bannerContent:
-          '<strong>درخواست پذیرفته شد:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> در تاریخ و زمان <strong>{{AcceptionDateTime}}</strong> برای ارزیابی در لایه‌های مشخص‌شده در ادامه پذیرفته شده است. جلسه شناخت به‌زودی با شما هماهنگ خواهد شد.',
-        introParagraph: 'جزئیات پذیرش درخواست در ادامه ارائه شده است.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'تاریخ و زمان پذیرش', value: '{{AcceptionDateTime}}' },
-          { label: 'لایه‌های ارزیابی', value: '{{AssessmentLayers}}' },
-        ],
-        closingNote:
-          'اطلاعات تکمیلی مربوط به جلسه شناخت در زمان مناسب به شما اعلام خواهد شد.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AcceptionDateTime: { type: 'string' },
-        AssessmentLayers: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AcceptionDateTime',
-        'AssessmentLayers',
-      ],
-    }),
-  },
-
-  // ─── 14. Submitted Approve ────────────────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: '98fd5175-b5b9-478f-b2cc-bf71defc57cf',
-    code: 'ASSESSMENT_REQUEST_SUBMITTED_APPROVE',
-    name: 'Assessment Request Submitted Approve',
-    nameFa: 'تأیید درخواست ارزیابی توسط مدیر متقاضی',
-    description:
-      'Notifies CISO/STO when an assessment request has been approved by the Applicant Manager and is awaiting security acceptance.',
-    dataSchema: buildDataSchema({
-      subject: 'Assessment Request Approved — Security Acceptance Required',
-      templateHtml: buildEmailTemplate({
-        titleText: 'تأیید درخواست ارزیابی',
-        subtitleText:
-          'در انتظار تأیید امنیتی توسط مدیر امنیت / ناظر ارشد امنیت',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی،',
-        bannerContent:
-          '<strong>نیازمند تأیید:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> که توسط <strong>{{ApplicantName}}</strong> ثبت شده است، تأیید مدیر متقاضی را دریافت کرده و در انتظار تأیید امنیتی شماست.',
-        introParagraph: 'لطفاً جزئیات درخواست را در ادامه بررسی کنید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'متقاضی', value: '{{ApplicantName}}' },
-          {
-            label: 'واحد سازمانی متقاضی',
-            value: '{{Applicant.OrganizationUnit}}',
-          },
-          { label: 'تاریخ و زمان تأیید', value: '{{ApprovalDateTime}}' },
-        ],
-        closingNote:
-          'برای بررسی درخواست و ثبت تأیید امنیتی، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        ApplicantName: { type: 'string' },
-        Applicant: {
-          type: 'object',
-          properties: { OrganizationUnit: { type: 'string' } },
-          required: ['OrganizationUnit'],
-        },
-        ApprovalDateTime: { type: 'string' },
-        RequestUrl: { type: 'string' } as any,
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'ApplicantName',
-        'Applicant',
-        'ApprovalDateTime',
-      ],
-    }),
-  },
-
-  // ─── 15. Assessment Reopened ──────────────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: '9b44d888-2f2e-4ee4-8f40-261cae6fe38d',
-    code: 'ASSESSMENT_REQUEST_REOPENED',
-    name: 'Assessment Request Reopened',
-    nameFa: 'بازگشایی درخواست ارزیابی',
-    description:
-      'Notifies the Security Assessment Manager when a closed assessment request is reopened.',
-    dataSchema: buildDataSchema({
-      subject: 'Assessment Request Reopened',
-      templateHtml: buildEmailTemplate({
-        titleText: 'بازگشایی درخواست ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به مسئول مدیریت ارزیابی امنیتی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مسئول مدیریت ارزیابی امنیتی گرامی،',
-        bannerContent:
-          '<strong>درخواست بازگشایی شد:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> در تاریخ و زمان <strong>{{ReopenDateTime}}</strong> مجدداً بازگشایی شده است.',
-        introParagraph:
-          'لطفاً درخواست را بررسی کرده و اقدامات لازم را در سامپا انجام دهید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'تاریخ و زمان بازگشایی', value: '{{ReopenDateTime}}' },
-        ],
-        closingNote:
-          'برای بررسی درخواست بازگشایی‌شده و انجام اقدامات لازم، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        ReopenDateTime: { type: 'string' },
-      },
-      templateDataRequired: ['RequestNumber', 'ReopenDateTime'],
-    }),
-  },
-
-  // ─── 16. Layer Report Issued Remark ──────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: '9be41e3c-221d-4844-b0a6-1981d19f11f0',
-    code: 'ASSESSMENT_REQUEST_LAYER_REPORT_ISSUED_REMARK',
-    name: 'Assessment Request Layer Report Issued Remark',
-    nameFa: 'اعلام ارائه ملاحظه گزارش لایه ارزیابی',
-    description:
-      'Notifies the Security Assessment Manager when a remark is added to an issued layer assessment report.',
-    dataSchema: buildDataSchema({
-      subject: 'Remark Added to Layer Assessment Report',
-      templateHtml: buildEmailTemplate({
-        titleText: 'ثبت ملاحظه برای گزارش لایه ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به مسئول مدیریت ارزیابی امنیتی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مسئول مدیریت ارزیابی امنیتی گرامی،',
-        bannerContent:
-          '<strong>ملاحظه جدید ثبت شد:</strong> ملاحظه‌ای برای گزارش لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> ثبت شده است.',
-        introParagraph:
-          'لطفاً ملاحظه ثبت‌شده را بررسی کرده و اقدامات لازم را در سامپا انجام دهید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان ثبت ملاحظه',
-            value: '{{LayerReportIssuedRemarkDateTime}}',
-          },
-        ],
-        closingNote:
-          'برای مشاهده ملاحظه و انجام اقدامات موردنیاز، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        LayerReportIssuedRemarkDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'LayerReportIssuedRemarkDateTime',
-      ],
-    }),
-  },
-
-  // ─── 17. Layer Final Review ───────────────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'a4db0451-6ea4-4a0b-8824-2541e1535f43',
-    code: 'ASSESSMENT_REQUEST_LAYER_FINAL_REVIEW',
-    name: 'Assessment Request Layer Final Review',
-    nameFa: 'اعلام بررسی نهایی لایه ارزیابی توسط CISO/STO',
-    description:
-      'Notifies CISO/STO that an assessment layer has entered the final review stage.',
-    dataSchema: buildDataSchema({
-      subject: 'Layer Assessment Ready for Final Review',
-      templateHtml: buildEmailTemplate({
-        titleText: 'لایه ارزیابی - نیازمند بررسی نهایی',
-        subtitleText: 'اقدام موردنیاز از سوی مدیر امنیت / ناظر ارشد امنیت',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی',
-        bannerContent:
-          '<strong>نیازمند بررسی نهایی:</strong> لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> برای بررسی نهایی به شما ارجاع شده است.',
-        introParagraph:
-          'لطفاً جزئیات ارزیابی را بررسی کرده و بررسی نهایی را در سامپا انجام دهید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان بررسی',
-            value: '{{LayerAssessmentFinalReviewDateTime}}',
-          },
-        ],
-        closingNote:
-          'برای تکمیل بررسی نهایی این لایه ارزیابی، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        LayerAssessmentFinalReviewDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'LayerAssessmentFinalReviewDateTime',
-      ],
-    }),
-  },
-
-  // ─── 18. Auditor Feedback Provided ───────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'ab3ec84c-71f6-41ab-8d77-8fc76096917a',
-    code: 'ASSESSMENT_REQUEST_AUDITOR_FEEDBACK_PROVIDED',
-    name: 'Assessment Request Auditor Feedback Provided',
-    nameFa: 'اعلام ارائه بازخورد ارزیاب لایه ارزیابی',
-    description:
-      'Notifies the Auditor when feedback has been provided on their assessment work.',
-    dataSchema: buildDataSchema({
-      subject: 'Feedback Provided on Your Assessment',
-      templateHtml: buildEmailTemplate({
-        titleText: 'ثبت بازخورد درباره ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به ارزیاب',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
-        salutation: 'ارزیاب گرامی،',
-        bannerContent:
-          '<strong>بازخورد ثبت شد:</strong> درباره فعالیت ارزیابی شما در لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> بازخوردی ثبت شده است. لطفاً بازخورد را بررسی کرده و موارد مطرح‌شده را پیگیری کنید.',
-        introParagraph: 'لطفاً جزئیات بازخورد را در ادامه بررسی کنید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان ثبت بازخورد',
-            value: '{{LayerAssessmentCompletedFeedbackDateTime}}',
-          },
-        ],
-        closingNote:
-          'برای مشاهده بازخورد و اعمال اصلاحات لازم در ارزیابی، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        LayerAssessmentCompletedFeedbackDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'LayerAssessmentCompletedFeedbackDateTime',
-      ],
-    }),
-  },
-
-  // ─── 19. Submitted Decline ────────────────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'afd3be8e-380c-41cc-b6d8-80d5ae0daea8',
-    code: 'ASSESSMENT_REQUEST_SUBMITTED_DECLINE',
-    name: 'Assessment Request Submitted Decline',
-    nameFa: 'رد درخواست ارزیابی توسط مدیر متقاضی',
-    description:
-      'Notifies the Applicant when their submitted assessment request has been declined by the Applicant Manager.',
-    dataSchema: buildDataSchema({
-      subject: 'Assessment Request Declined',
-      templateHtml: buildEmailTemplate({
-        titleText: 'رد درخواست ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به متقاضی',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
-        salutation: 'متقاضی گرامی،',
-        bannerContent:
-          '<strong>درخواست رد شد:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> توسط مدیر متقاضی رد شده است. لطفاً دلیل رد را بررسی کرده و درخواست را مجدداً ارسال کنید.',
-        introParagraph: 'لطفاً جزئیات رد درخواست را در ادامه بررسی کنید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'نام مدیر متقاضی', value: '{{ApplicantManagerName}}' },
-          { label: 'تاریخ و زمان رد درخواست', value: '{{DeclineDateTime}}' },
-          { label: 'آخرین توضیح ثبت‌شده', value: '{{LatestRequestComment}}' },
-        ],
-        closingNote:
-          'برای بررسی دلیل رد درخواست و ثبت مجدد آن، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        ApplicantManagerName: { type: 'string' },
-        DeclineDateTime: { type: 'string' },
-        LatestRequestComment: { type: 'string' },
-        RequestUrl: { type: 'string' } as any,
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'ApplicantManagerName',
-        'DeclineDateTime',
-        'LatestRequestComment',
-      ],
-    }),
-  },
-
-  // ─── 20. SAM Review Accepted ──────────────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'b2f8b445-397c-4757-a951-96e8a49387cb',
-    code: 'ASSESSMENT_REQUEST_SAM_REVIEW_ACCEPTED',
-    name: 'Assessment Request SAM Review Accepted',
-    nameFa: 'اعلام تأیید بازبینی توسط مسئول مدیریت ارزیابی امنیتی',
-    description:
-      'Notifies CISO/STO when the Security Assessment Manager has accepted a layer review.',
-    dataSchema: buildDataSchema({
-      subject: 'SAM Review Accepted',
-      templateHtml: buildEmailTemplate({
-        titleText: 'تأیید بازبینی توسط مسئول مدیریت ارزیابی امنیتی',
-        subtitleText: 'اطلاع‌رسانی به مدیر امنیت / ناظر ارشد امنیت',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی،',
-        bannerContent:
-          '<strong>بازبینی توسط مسئول مدیریت ارزیابی تأیید شد:</strong> مسئول مدیریت ارزیابی امنیتی، بازبینی لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> را تأیید کرده است.',
-        introParagraph: 'جزئیات تأیید در ادامه ارائه شده است.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان تأیید',
-            value: '{{LayerAssessmentReviewAcceptBySAMDateTime}}',
-          },
-        ],
-        closingNote:
-          'برای مشاهده جزئیات بیشتر این درخواست ارزیابی، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        LayerAssessmentReviewAcceptBySAMDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'LayerAssessmentReviewAcceptBySAMDateTime',
-      ],
-    }),
-  },
-  // ─── 21. Layer Remediation Submitted for Review ───────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'd8547eed-bae6-4395-b2c9-f32a0b3da6df',
-    code: 'ASSESSMENT_REQUEST_LAYER_REMEDIATION_SUBMITTED_FOR_REVIEW',
-    name: 'Assessment Request Layer Remediation Submitted for Review',
-    nameFa: 'اعلام ارسال رفع آسیب‌پذیری برای بررسی',
-    description:
-      'Notifies the Applicant Manager when the Applicant has submitted a remediation for supervisor review.',
-    dataSchema: buildDataSchema({
-      subject: 'Remediation Submitted for Review',
-      templateHtml: buildEmailTemplate({
-        titleText: 'ارسال اقدامات رفع آسیب‌پذیری برای بررسی',
-        subtitleText: 'اقدام موردنیاز از سوی مدیر متقاضی',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'مدیر متقاضی گرامی،',
-        bannerContent:
-          '<strong>اقدامات رفع آسیب‌پذیری ارسال شد:</strong> متقاضی، اقدامات مربوط به رفع آسیب‌پذیری لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> را ارسال کرده است. این موارد اکنون در انتظار بررسی شماست.',
-        introParagraph:
-          'لطفاً جزئیات اقدامات ارسال‌شده برای رفع آسیب‌پذیری را در ادامه بررسی کنید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان ارسال',
-            value: '{{RemediateLayerVulnerabilitiesFinalizeDateTime}}',
-          },
-        ],
-        closingNote:
-          'برای بررسی اقدامات ارسال‌شده جهت رفع آسیب‌پذیری و انجام اقدام لازم، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        RemediateLayerVulnerabilitiesFinalizeDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'RemediateLayerVulnerabilitiesFinalizeDateTime',
-      ],
-    }),
-  },
-
-  // ─── 22. Layer Review Changes Required ───────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'd8d8c5ed-e7ab-4ea1-b4a9-42673e108e92',
-    code: 'ASSESSMENT_REQUEST_LAYER_REVIEW_CHANGES_REQUIRED',
-    name: 'Assessment Request Layer Review Changes Required',
-    nameFa: 'اعلام نیاز به تغییرات در بازبینی لایه ارزیابی',
-    description:
-      'Notifies the Security Assessment Manager when changes are required on a layer review.',
-    dataSchema: buildDataSchema({
-      subject: 'Layer Review — Changes Required',
-      templateHtml: buildEmailTemplate({
-        titleText: 'بازبینی لایه - نیازمند اصلاح',
-        subtitleText: 'اطلاع‌رسانی به مسئول مدیریت ارزیابی امنیتی',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
-        salutation: 'مسئول مدیریت ارزیابی امنیتی گرامی،',
-        bannerContent:
-          '<strong>نیازمند اصلاح:</strong> بازبینی لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> نیازمند اعمال تغییرات است.',
-        introParagraph:
-          'لطفاً جزئیات زیر را بررسی کرده و اصلاحات موردنیاز را در سامپا انجام دهید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان درخواست اصلاح',
-            value: '{{LayerAssessmentReviewNeedModificationsDateTime}}',
-          },
-        ],
-        closingNote:
-          'برای بررسی موارد اصلاحی و به‌روزرسانی ارزیابی لایه مربوطه، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        AssessmentLayer: { type: 'string' },
-        AssetName: { type: 'string' },
-        AssetBaseline: { type: 'string' },
-        LayerAssessmentReviewNeedModificationsDateTime: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'AssessmentLayer',
-        'AssetName',
-        'AssetBaseline',
-        'LayerAssessmentReviewNeedModificationsDateTime',
-      ],
-    }),
-  },
-
-  // ─── 23. Security Disapproved ─────────────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'dc270efc-c03d-4ea6-835f-fa09c6e0a1fc',
-    code: 'ASSESSMENT_REQUEST_SECURITY_DISAPPROVED',
-    name: 'Assessment Request Security Disapproved',
-    nameFa: 'عدم تأیید درخواست ارزیابی توسط امنیت',
-    description:
-      'Notifies the Applicant Manager when an assessment request is disapproved by the security team.',
-    dataSchema: buildDataSchema({
-      subject: 'Assessment Request Disapproved by Security',
-      templateHtml: buildEmailTemplate({
-        titleText: 'عدم تأیید درخواست ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به مدیر متقاضی',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
-        salutation: 'مدیر متقاضی گرامی،',
-        bannerContent:
-          '<strong>درخواست ارزیابی تأیید نشد:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> توسط تیم امنیت تأیید نشده است. لطفاً توضیحات ثبت‌شده را بررسی کرده و درخواست را مجدداً ارسال کنید.',
-        introParagraph:
-          'لطفاً جزئیات عدم تأیید درخواست را در ادامه بررسی کنید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'تاریخ و زمان عدم تأیید', value: '{{DisapproveDateTime}}' },
-          { label: 'آخرین توضیح ثبت‌شده', value: '{{LatestRequestComment}}' },
-        ],
-        closingNote:
-          'برای بررسی علت عدم تأیید و ارسال مجدد درخواست ارزیابی، به سامپا مراجعه کنید.',
-      }),
-      templateDataProperties: {
-        RequestNumber: { type: 'string' },
-        DisapproveDateTime: { type: 'string' },
-        LatestRequestComment: { type: 'string' },
-      },
-      templateDataRequired: [
-        'RequestNumber',
-        'DisapproveDateTime',
-        'LatestRequestComment',
-      ],
-    }),
-  },
-
-  // ─── 24. Layer Remediation Declined ──────────────────────────────────────
-  {
-    ...BASE_ENTRY,
-    id: 'e2697395-28cb-4208-97ab-cf54877bab4e',
-    code: 'ASSESSMENT_REQUEST_LAYER_REMEDIATION_DECLINED',
-    name: 'Assessment Request Layer Remediation Declined',
-    nameFa: 'اعلام رد رفع آسیب‌پذیری لایه توسط CISO/STO',
-    description:
-      'Notifies CISO/STO when a remediation for an assessment layer has been declined.',
-    dataSchema: buildDataSchema({
-      subject: 'Layer Remediation Declined',
-      templateHtml: buildEmailTemplate({
-        titleText: 'رد اقدامات رفع آسیب‌پذیری لایه',
-        subtitleText: 'اطلاع‌رسانی به مدیر امنیت / ناظر ارشد امنیت',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
-        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی',
-        bannerContent:
-          '<strong>اقدامات رفع آسیب‌پذیری رد شد:</strong> اقدامات مربوط به رفع آسیب‌پذیری لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> رد شده است.',
-        introParagraph:
-          'لطفاً جزئیات رد اقدامات رفع آسیب‌پذیری را در ادامه بررسی کنید.',
-        detailRows: [
-          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          {
-            label: 'تاریخ و زمان رد',
+            label: 'تاریخ و زمان آخرین اقدام (رد درخواست ارزیابی مجدد)',
             value: '{{ReviewLayerRemediatesRejectDateTime}}',
           },
         ],
-        closingNote:
-          'برای مشاهده جزئیات بیشتر درباره اقدامات رفع آسیب‌پذیری این لایه، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -1410,8 +787,705 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 25. SAM Review Needs Modifications ───────────────────────────────────
+  {
+    ...BASE_ENTRY,
+    id: '7dbd2f1b-5cc1-4e69-960b-1bf4b92b51be',
+    code: 'ASSESSMENT_REQUEST_SUBMITTED',
+    name: 'Assessment Request Submitted',
+    nameFa: 'ثبت درخواست ارزیابی',
+    description:
+      'Notifies the Applicant Manager when an Assessment Request is submitted and awaiting approval.',
+    dataSchema: buildDataSchema({
+      subject: 'Approval Required — Assessment Request Submitted',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'درخواست ارزیابی - نیازمند تأیید',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'ثبت درخواست ارزیابی جدید',
+        subtitleText: 'در انتظار تأیید مسئول متقاضی',
+        salutation: 'مدیر متقاضی گرامی،',
+        introParagraph:
+          'درخواست ارزیابی جدیدی برای {{AssetName}} به شماره درخواست {{RequestNumber}} ثبت شده است. ',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده درخواست به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تائید آن اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه(های) مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اعلام اتمام ارزیابی)',
+            value: '{{SubmissionDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        ApplicantName: { type: 'string' },
+        SubmissionDateTime: { type: 'string' },
+        RequestUrl: { type: 'string', format: 'uri' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        AssessmentLayers: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'ApplicantName',
+        'SubmissionDateTime',
+        'RequestUrl',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: '97ca6eee-d29a-4b9c-b1f3-cb019bbe33a4',
+    code: 'ASSESSMENT_REQUEST_ACCEPTED',
+    name: 'Assessment Request Accepted',
+    nameFa: 'پذیرش درخواست ارزیابی',
+    description:
+      'Notifies the Applicant and Applicant Manager when an assessment request is accepted for assessment.',
+    dataSchema: buildDataSchema({
+      subject: 'Assessment Request Accepted',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'پذیرش درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'پذیرش درخواست ارزیابی',
+        subtitleText: 'اطلاع‌رسانی',
+        salutation: 'متقاضی و مدیر متقاضی گرامی،',
+        introParagraph:
+          'درخواست ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} در امنیت پذیرفته شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: پس از اختصاص تیم ارزیابی به درخواست شما، جهت شرکت در جلسه شناخت با شما هماهنگ خواهد شد.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه(های) مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (پذیرش در امنیت)',
+            value: '{{AccpetionDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AcceptionDateTime: { type: 'string' },
+        AssessmentLayers: { type: 'string' },
+        AccpetionDateTime: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AcceptionDateTime',
+        'AssessmentLayers',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: '98fd5175-b5b9-478f-b2cc-bf71defc57cf',
+    code: 'ASSESSMENT_REQUEST_SUBMITTED_APPROVE',
+    name: 'Assessment Request Submitted Approve',
+    nameFa: 'تأیید درخواست ارزیابی توسط مدیر متقاضی',
+    description:
+      'Notifies CISO/STO when an assessment request has been approved by the Applicant Manager and is awaiting security acceptance.',
+    dataSchema: buildDataSchema({
+      subject: 'Assessment Request Approved — Security Acceptance Required',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'تأیید درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'پذیرش درخواست ارزیابی',
+        subtitleText:
+          'در انتظار پذیرش درخواست توسط مدیر امنیت / ناظر ارشد امنیت',
+        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی،',
+        introParagraph:
+          'درخواست ارزیابی جدیدی برای {{AssetName}} به شماره درخواست {{RequestNumber}} ارسال شده است. ',
+        bannerContent:
+          'اقدام مورد انتظار: برای بررسی و پذیرش درخواست ارزیابی جدید در امنیت، به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تائید آن اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (ارسال درخواست جدید)',
+            value: '{{ApprovalDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        ApplicantName: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApprovalDateTime: { type: 'string' },
+        RequestUrl: { type: 'string' },
+        AssetName: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'ApplicantName',
+        'Applicant',
+        'ApprovalDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: '9b44d888-2f2e-4ee4-8f40-261cae6fe38d',
+    code: 'ASSESSMENT_REQUEST_REOPENED',
+    name: 'Assessment Request Reopened',
+    nameFa: 'بازگشایی درخواست ارزیابی',
+    description:
+      'Notifies the Security Assessment Manager when a closed assessment request is reopened.',
+    dataSchema: buildDataSchema({
+      subject: 'Assessment Request Reopened',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'بازگشایی درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'فعال‌سازی مجدد درخواست ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار اقدام سرپرست ',
+        salutation: 'سرپرست گرامی،',
+        introParagraph:
+          'فرآیند ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} مجددا فعال گردید.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت بررسی علت فعال شدن مجدد درخواست به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به موارد مطالبه شده اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (فعال سازی مجدد درخواست)',
+            value: '{{ReopenDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        ReopenDateTime: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApplicantName: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
+      },
+      templateDataRequired: ['RequestNumber', 'ReopenDateTime'],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: '9be41e3c-221d-4844-b0a6-1981d19f11f0',
+    code: 'ASSESSMENT_REQUEST_LAYER_REPORT_ISSUED_REMARK',
+    name: 'Assessment Request Layer Report Issued Remark',
+    nameFa: 'اعلام ارائه ملاحظه گزارش لایه ارزیابی',
+    description:
+      'Notifies the Security Assessment Manager when a remark is added to an issued layer assessment report.',
+    dataSchema: buildDataSchema({
+      subject: 'Remark Added to Layer Assessment Report',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'ثبت ملاحظه برای گزارش لایه ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'ثبت ملاحظه برای گزارش ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار اعلام نظر مدیر امنیت',
+        salutation: 'مدیر امنیت گرامی،',
+        introParagraph:
+          'ملاحظاتی در رابطه با گزارش ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} توسط مسئول متقاضی ثبت شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده ملاحظات مربوط به گزارش ارزیابی، به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اعلام اتمام ارزیابی)',
+            value: '{{LayerReportIssuedRemarkDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        LayerReportIssuedRemarkDateTime: { type: 'string' },
+        AssessmentLayers: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'LayerReportIssuedRemarkDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'a4db0451-6ea4-4a0b-8824-2541e1535f43',
+    code: 'ASSESSMENT_REQUEST_LAYER_FINAL_REVIEW',
+    name: 'Assessment Request Layer Final Review',
+    nameFa: 'اعلام بررسی نهایی لایه ارزیابی توسط CISO/STO',
+    description:
+      'Notifies CISO/STO that an assessment layer has entered the final review stage.',
+    dataSchema: buildDataSchema({
+      subject: 'Layer Assessment Ready for Final Review',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'لایه ارزیابی - نیازمند بررسی نهایی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'جمع‌بندی نهایی ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار بررسی نهایی توسط مدیر امنیت / ناظر ارشد امنیت',
+        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی',
+        introParagraph:
+          'نتایج ارزیابی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} توسط ناظر و سرپرست ارزیابی لایه تائید و برای اظهار نظر نهایی به شما ارجاع شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده نتایج ارزیابی انجام شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست جهت انتشار گزارش ارزیابی اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssessmentLayer}}',
+          },
+          {
+            label: 'نام متقاضی درخواست ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (تائید سرپرست)',
+            value: '{{LayerAssessmentFinalReviewDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        LayerAssessmentFinalReviewDateTime: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'LayerAssessmentFinalReviewDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'ab3ec84c-71f6-41ab-8d77-8fc76096917a',
+    code: 'ASSESSMENT_REQUEST_AUDITOR_FEEDBACK_PROVIDED',
+    name: 'Assessment Request Auditor Feedback Provided',
+    nameFa: 'اعلام ارائه بازخورد ارزیاب لایه ارزیابی',
+    description:
+      'Notifies the Auditor when feedback has been provided on their assessment work.',
+    dataSchema: buildDataSchema({
+      subject: 'Feedback Provided on Your Assessment',
+      templateHtml: buildEmailTemplate({
+        negative: true,
+        documentTitle: 'ثبت بازخورد درباره ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'ثبت بازخورد برای نتایج ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار اصلاح نتایج ارزیابی توسط ارزیاب',
+        salutation: 'ارزیاب گرامی،',
+        introParagraph:
+          'بازخورد برای گزارش ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} در لایه {{AssessmentLayer}} توسط ناظر ارزیابی لایه  ثبت شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت بررسی مجدد و مشاهده ملاحظات ثبت شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به اصلاح نتایج ارزیابی اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (ارائه بازخورد)',
+            value: '{{LayerAssessmentCompletedFeedbackDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        LayerAssessmentCompletedFeedbackDateTime: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'LayerAssessmentCompletedFeedbackDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'afd3be8e-380c-41cc-b6d8-80d5ae0daea8',
+    code: 'ASSESSMENT_REQUEST_SUBMITTED_DECLINE',
+    name: 'Assessment Request Submitted Decline',
+    nameFa: 'رد درخواست ارزیابی توسط مدیر متقاضی',
+    description:
+      'Notifies the Applicant when their submitted assessment request has been declined by the Applicant Manager.',
+    dataSchema: buildDataSchema({
+      subject: 'Assessment Request Declined',
+      templateHtml: buildEmailTemplate({
+        negative: true,
+        documentTitle: 'رد درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عدم پذیرش درخواست ارزیابی',
+        subtitleText: 'در انتظار اصلاح درخواست ارزیابی',
+        salutation: 'متقاضی گرامی،',
+        introParagraph:
+          'درخواست ارزیابی جدید برای {{AssetName}} به شماره درخواست {{RequestNumber}} عودت داده شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت بررسی علت عدم پذیرش به کارتابل خود در سامانه سمپا مراجعه نموده و پس از اعمال اصلاحات نسبت به ارسال مجدد درخواست اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'نام شخص عودت دهنده', value: '{{ApplicantManagerName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (عودت درخواست ارزیابی)',
+            value: '{{DeclineDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        ApplicantManagerName: { type: 'string' },
+        DeclineDateTime: { type: 'string' },
+        LatestRequestComment: { type: 'string' },
+        RequestUrl: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'ApplicantManagerName',
+        'DeclineDateTime',
+        'LatestRequestComment',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'b2f8b445-397c-4757-a951-96e8a49387cb',
+    code: 'ASSESSMENT_REQUEST_SAM_REVIEW_ACCEPTED',
+    name: 'Assessment Request SAM Review Accepted',
+    nameFa: 'اعلام تأیید بازبینی توسط سرپرست لایه',
+    description:
+      'Notifies CISO/STO when the Security Assessment Manager has accepted a layer review.',
+    dataSchema: buildDataSchema({
+      subject: 'SAM Review Accepted',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'تأیید بازبینی توسط سرپرست لایه',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'تأیید بازبینی توسط سرپرست لایه {{AssessmentLayer}}',
+        subtitleText: 'اطلاع‌رسانی به مدیر امنیت / ناظر ارشد امنیت',
+        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی،',
+        introParagraph:
+          'فرآیند ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} مورد تائید ناظر و سرپرست ارزیابی لایه قرار گرفت.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده نتایج ارزیابی انجام شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست جهت انتشار گزارش ارزیابی اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (تائید سرپرست)',
+            value: '{{LayerAssessmentReviewAcceptBySAMDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        LayerAssessmentReviewAcceptBySAMDateTime: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'LayerAssessmentReviewAcceptBySAMDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'd8547eed-bae6-4395-b2c9-f32a0b3da6df',
+    code: 'ASSESSMENT_REQUEST_LAYER_REMEDIATION_SUBMITTED_FOR_REVIEW',
+    name: 'Assessment Request Layer Remediation Submitted for Review',
+    nameFa: 'اعلام ارسال رفع آسیب‌پذیری برای بررسی',
+    description:
+      'Notifies the Applicant Manager when the Applicant has submitted a remediation for supervisor review.',
+    dataSchema: buildDataSchema({
+      subject: 'Remediation Submitted for Review',
+      templateHtml: buildEmailTemplate({
+        negative: false,
+        documentTitle: 'ارسال اقدامات رفع آسیب‌پذیری برای بررسی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'رفع آسیب‌پذیری های لایه {{AssessmentLayer}} ',
+        subtitleText: 'در انتظار بررسی نحوه رفع آسیب پذیری‌ها توسط مدیر متقاضی',
+        salutation: 'مدیر متقاضی گرامی،',
+        introParagraph:
+          'رفع آسیب پذیری‌های اعلام شده برای {{AssetName}} در شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} انجام شده و درخواست ارزیابی مجدد به شما ارجاع شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: برای بررسی نحوه رفع آسیب پذیری‌ها توسط متقاضی به کارتابل خود در سامانه سمپا مراجعه نموده و در صورت تامین الزامات، نسبت به تائید درخواست اقدام فرمایید. ',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          { label: 'لایخ مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (ارسال آسیب پذیری‌های رفع شده)',
+            value: '{{RemediateLayerVulnerabilitiesFinalizeDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        RemediateLayerVulnerabilitiesFinalizeDateTime: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'RemediateLayerVulnerabilitiesFinalizeDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'd8d8c5ed-e7ab-4ea1-b4a9-42673e108e92',
+    code: 'ASSESSMENT_REQUEST_LAYER_REVIEW_CHANGES_REQUIRED',
+    name: 'Assessment Request Layer Review Changes Required',
+    nameFa: 'اعلام نیاز به تغییرات در بازبینی لایه ارزیابی',
+    description:
+      'Notifies the Security Assessment Manager when changes are required on a layer review.',
+    dataSchema: buildDataSchema({
+      subject: 'Layer Review — Changes Required',
+      templateHtml: buildEmailTemplate({
+        negative: true,
+        documentTitle: 'بازبینی لایه - نیازمند اصلاح',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عودت ارزیابی امنیتی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار بازبینی مجدد توسط سرپرست',
+        salutation: 'سرپرست لایه گرامی،',
+        introParagraph:
+          'ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} در لایه {{AssessmentLayer}} توسط مدیر امنیت عودت داده شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت بررسی مجدد و مشاهده ملاحظات ثبت شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (عودت درخواست توسط مدیر امنیت)',
+            value: '{{LayerAssessmentReviewNeedModificationsDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        LayerAssessmentReviewNeedModificationsDateTime: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'LayerAssessmentReviewNeedModificationsDateTime',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'dc270efc-c03d-4ea6-835f-fa09c6e0a1fc',
+    code: 'ASSESSMENT_REQUEST_SECURITY_DISAPPROVED',
+    name: 'Assessment Request Security Disapproved',
+    nameFa: 'عدم تأیید درخواست ارزیابی توسط امنیت',
+    description:
+      'Notifies the Applicant Manager when an assessment request is disapproved by the security team.',
+    dataSchema: buildDataSchema({
+      subject: 'Assessment Request Disapproved by Security',
+      templateHtml: buildEmailTemplate({
+        negative: true,
+        documentTitle: 'عدم تأیید درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عدم تأیید درخواست ارزیابی',
+        subtitleText: 'اطلاع‌رسانی به مدیر متقاضی',
+        salutation: 'مدیر متقاضی گرامی،',
+        introParagraph:
+          'درخواست ارزیابی {{AssetName}} به شماره درخواست {{RequestNumber}} مورد تائید امنیت قرار نگرفت. ',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده ملاحظات ارائه شده به کارتابل خود در سامانه سمپا مراجعه نموده و پس از بررسی آنها، نسبت به ارسال مجدد درخواست اقدام فرمایید.',
+        detailsTitle: 'جزئیات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (عدم تائید درخواست)',
+            value: '{{DisapproveDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        DisapproveDateTime: { type: 'string' },
+        LatestRequestComment: { type: 'string' },
+        ApplicantName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'DisapproveDateTime',
+        'LatestRequestComment',
+      ],
+    }),
+  },
+  {
+    ...BASE_ENTRY,
+    id: 'e2697395-28cb-4208-97ab-cf54877bab4e',
+    code: 'ASSESSMENT_REQUEST_LAYER_REMEDIATION_DECLINED',
+    name: 'Assessment Request Layer Remediation Declined',
+    nameFa: 'اعلام رد رفع آسیب‌پذیری لایه توسط CISO/STO',
+    description:
+      'Notifies CISO/STO when a remediation for an assessment layer has been declined.',
+    dataSchema: buildDataSchema({
+      subject: 'Layer Remediation Declined',
+      templateHtml: buildEmailTemplate({
+        negative: true,
+        documentTitle: 'رد اقدامات رفع آسیب‌پذیری لایه',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عدم پذیرش نتایج گزارش ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار اقدام مدیر امنیت',
+        salutation: 'مدیر امنیت / ناظر ارشد امنیت گرامی',
+        introParagraph:
+          'نتایج ارزیابی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} به دلیل عدم پذیرش توسط مسئول متقاضی به شما ارجاع شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت مشاهده علت عدم پذیرش نتایج گزارش ارزیابی به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف نتایج گزارش اقدام فرمایید.',
+        detailsTitle: 'جزئیات درخواست',
+        detailRows: [
+          { label: 'شماره درخواست', value: '{{RequestNumber}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه(های) مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (عدم پذیرش نتایج گزارش ارزیابی)',
+            value: '{{RemediateLayerVulnerabilitiesDeclineDateTime}}',
+          },
+        ],
+      }),
+      templateDataProperties: {
+        RequestNumber: { type: 'string' },
+        AssessmentLayer: { type: 'string' },
+        AssetName: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        RemediateLayerVulnerabilitiesDeclineDateTime: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApplicantName: { type: 'string' },
+        AssessmentLayers: { type: 'string' },
+      },
+      templateDataRequired: [
+        'RequestNumber',
+        'AssessmentLayer',
+        'AssetName',
+        'AssetBaseline',
+        'RemediateLayerVulnerabilitiesDeclineDateTime',
+      ],
+    }),
+  },
   {
     ...BASE_ENTRY,
     id: 'e5fcc0be-5a61-4a4e-b293-28c193dd81bb',
@@ -1423,28 +1497,30 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'SAM Review — Modifications Required',
       templateHtml: buildEmailTemplate({
-        titleText: 'بازبینی مسئول مدیریت ارزیابی - نیازمند اصلاح',
-        subtitleText: 'اقدام موردنیاز از سوی سرپرست',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
+        negative: true,
+        documentTitle:
+          'نتیجه بازبینی مدیر امنیت / کارشناس ارشد امنیت - نیازمند اصلاح',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'عودت ارزیابی امنیتی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار بررسی مجدد نتایج ارزیابی توسط سرپرست',
         salutation: 'سرپرست گرامی،',
-        bannerContent:
-          '<strong>نیازمند اصلاح:</strong> بازبینی مسئول مدیریت ارزیابی امنیتی برای لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> نیازمند اصلاح است.',
         introParagraph:
-          'لطفاً جزئیات اصلاحات موردنیاز را در ادامه بررسی کرده و اقدامات لازم را در سامپا انجام دهید.',
+          'ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} در لایه {{AssessmentLayer}} توسط مدیر امنیت عودت داده شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت بررسی مجدد و مشاهده ملاحظات ثبت شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف موارد مطالبه شده اقدام فرمایید.',
+        detailsTitle: 'مشخصات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان درخواست اصلاح',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (عودت درخواست توسط مدیر امنیت)',
             value: '{{LayerAssessmentReviewNeedModificationsBySAMDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی اصلاحات موردنیاز و به‌روزرسانی ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -1462,8 +1538,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 26. Supervisor Acceptance Pending ────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: 'ea72e9c1-072e-41df-98eb-208c616e4579',
@@ -1475,47 +1549,57 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Layer — Supervisor Acceptance Pending',
       templateHtml: buildEmailTemplate({
-        titleText: 'در انتظار تأیید سرپرست',
-        subtitleText: 'اقدام موردنیاز از سوی سرپرست',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'سرپرست گرامی،',
-        bannerContent:
-          '<strong>اقدام موردنیاز:</strong> ارزیابی لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> به پایان رسیده و در انتظار تأیید شماست.',
+        negative: false,
+        documentTitle: 'در انتظار تأیید سرپرست',
+        brand: 'سامانه مدیریت ارزیابی امنیتی (سمپا)',
+        titleText: 'تکمیل ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار تائید ناظر ',
+        salutation: 'ناظر گرامی،',
         introParagraph:
-          'لطفاً جزئیات ارزیابی را بررسی کرده و تأیید خود را در سامپا ثبت کنید.',
+          'نتایج ارزیابی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} توسط ارزیاب لایه تکمیل و برای اظهار نظر به شما ارجاع شده است.',
+        bannerContent:
+          '.اقدام موردنیاز: برای مشاهده نتایج ارزیابی انجام شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به بررسی درخواست اقدام فرمایید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
           {
-            label: 'تاریخ و زمان تکمیل',
-            value: '{{OnboardingFinalizeSpecsDateTime}}',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (تکمیل ارزیابی توسط ارزیاب)',
+            value: '{{AssessmentCompletedDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی ارزیابی تکمیل‌شده و ثبت تأیید خود، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
         AssessmentLayer: { type: 'string' },
         AssetName: { type: 'string' },
         AssetBaseline: { type: 'string' },
-        OnboardingFinalizeSpecsDateTime: { type: 'string' },
+        AssessmentCompletedDateTime: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApplicantName: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
         'AssessmentLayer',
         'AssetName',
         'AssetBaseline',
-        'OnboardingFinalizeSpecsDateTime',
+        'AssessmentCompletedDateTime',
       ],
     }),
   },
-
-  // ─── 27. Layer Reopened ───────────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: 'f30e4f2d-852c-4935-a38d-1991621bcc23',
@@ -1527,28 +1611,34 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Layer Reopened',
       templateHtml: buildEmailTemplate({
-        titleText: 'بازگشایی لایه ارزیابی',
-        subtitleText: 'اطلاع‌رسانی به سرپرست',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
+        negative: false,
+        documentTitle: 'بازگشایی لایه ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'فعالسازی مجدد لایه ارزیابی {{AssessmentLayer}}',
+        subtitleText: 'در انتظار اقدام سرپرست',
         salutation: 'سرپرست گرامی،',
-        bannerContent:
-          '<strong>لایه ارزیابی بازگشایی شد:</strong> لایه <strong>{{AssessmentLayer}}</strong> از درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> مجدداً بازگشایی شده است.',
         introParagraph:
-          'لطفاً جزئیات زیر را بررسی کرده و اقدامات لازم را در سامپا انجام دهید.',
+          'ارزیابی لایه {{AssessmentLayer}} برای {{AssetName}} به شماره درخواست {{RequestNumber}} مجددا توسط مدیر امنیت / ناظر ارشد امنیت فعال شده است.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده درخواست فعال شده به کارتابل خود در سامانه سمپا مراجعه نموده و با بررسی ملاحظات نسبت به تعیین تکلیف نحوه ادامه درخواست ارزیابی اقدام فرمایید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
           {
-            label: 'تاریخ و زمان بازگشایی',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه مورد ارزیابی', value: '{{AssessmentLayer}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (فعال سازی مجدد ارزیابی لایه)',
             value: '{{LayerAssessmentFulfilledReinstateDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی لایه بازگشایی‌شده و انجام اقدامات موردنیاز، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -1556,6 +1646,12 @@ const eventTypes: {
         AssetName: { type: 'string' },
         AssetBaseline: { type: 'string' },
         LayerAssessmentFulfilledReinstateDateTime: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApplicantName: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
@@ -1566,8 +1662,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 28. Assessment Request Closed ───────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: 'ff8cf81b-5948-4ebf-8282-126552d75e1b',
@@ -1579,32 +1673,38 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Request Closed',
       templateHtml: buildEmailTemplate({
-        titleText: 'بسته شدن درخواست ارزیابی',
-        subtitleText: 'فرایند درخواست ارزیابی نهایی شده است',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
+        negative: false,
+        documentTitle: 'بسته شدن درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'اختتام درخواست ارزیابی',
+        subtitleText: 'اطلاع‌رسانی',
         salutation: 'متقاضی و مدیر متقاضی گرامی،',
-        bannerContent:
-          '<strong>درخواست بسته شد:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> در تاریخ و زمان <strong>{{ClosureDateTime}}</strong> بسته شده است.',
         introParagraph:
-          'فرایند ارزیابی نهایی شده است. لطفاً جزئیات مربوط به بسته شدن درخواست را در ادامه بررسی کنید.',
+          'درخواست ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} اختتام یافت.',
+        bannerContent:
+          'اقدام مورد انتظار: جهت مشاهده نتایج نهایی درخواست ارزیابی. به کارتابل خود در سامانه سمپا مراجعه نمایید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'تاریخ و زمان بسته شدن', value: '{{ClosureDateTime}}' },
+          {
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اختتام درخواست)',
+            value: '{{ClosureDateTime}}',
+          },
         ],
-        closingNote:
-          'برای مشاهده گزارش نهایی ارزیابی و اطلاعات تکمیلی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
         ClosureDateTime: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
       },
       templateDataRequired: ['RequestNumber', 'ClosureDateTime'],
     }),
   },
-
-  // ─── 29. Supervisor Acceptance ────────────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: 'a1cee9cb-4178-4f01-ba82-3ac3b92a7bba',
@@ -1616,28 +1716,34 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Completed — Supervisor Acceptance Required',
       templateHtml: buildEmailTemplate({
-        titleText: 'نیازمند تأیید سرپرست',
-        subtitleText: 'ارزیابی لایه تکمیل شده و در انتظار تأیید سرپرست است',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
-        salutation: 'سرپرست گرامی،',
-        bannerContent:
-          '<strong>نیازمند تأیید:</strong> ارزیابی لایه <strong>{{AssessmentLayer}}</strong> از درخواست شماره <strong>{{RequestNumber}}</strong> برای دارایی <strong>{{AssetName}}:{{AssetBaseline}}</strong> به پایان رسیده و در انتظار تأیید شماست.',
+        negative: false,
+        documentTitle: 'نیازمند تأیید سرپرست',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'تکمیل ارزیابی لایه {{AssessmentLayer}}',
+        subtitleText: 'در انتظار تائید ناظر',
+        salutation: 'ناظر گرامی،',
         introParagraph:
-          'لطفاً جزئیات ارزیابی تکمیل‌شده را در ادامه بررسی کرده و تأیید خود را در سامپا ثبت کنید.',
+          ' ارزیابی امنیتی {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} توسط ارزیاب تکمیل شده است',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده نتایج ارزیابی، به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت به تعیین تکلیف درخواست اقدام فرمایید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
           {
-            label: 'تاریخ و زمان تکمیل',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه(های) مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (اعلام اتمام ارزیابی)',
             value: '{{OnboardingFinalizeSpecsDateTime}}',
           },
         ],
-        closingNote:
-          'برای بررسی نتایج ارزیابی و تکمیل مرحله تأیید، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -1645,6 +1751,13 @@ const eventTypes: {
         AssetName: { type: 'string' },
         AssetBaseline: { type: 'string' },
         OnboardingFinalizeSpecsDateTime: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApplicantName: { type: 'string' },
+        AssessmentLayers: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
@@ -1655,8 +1768,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 30. Layer Remediation Accepted ──────────────────────────────────────
   {
     ...BASE_ENTRY,
     id: '6887c478-2bb6-4526-b5fe-f082df62d586',
@@ -1668,28 +1779,34 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Remediation Accepted — Layer Ready for Reassessment',
       templateHtml: buildEmailTemplate({
-        titleText: 'تأیید اقدامات رفع آسیب‌پذیری',
-        subtitleText: 'لایه ارزیابی آماده ارزیابی مجدد است',
-        accentColor: '#087e8b',
-        bannerColor: '#f3f7fb',
-        bannerBorderColor: '#087e8b',
+        negative: false,
+        documentTitle: 'تأیید اقدامات رفع آسیب‌پذیری',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
+        titleText: 'تأیید ارزیابی مجدد لایه {{AssessmentLayer}} ',
+        subtitleText: 'در انتظار ارزیابی مجدد توسط ارزیاب',
         salutation: 'ارزیاب گرامی،',
-        bannerContent:
-          '<strong>اقدامات رفع آسیب‌پذیری تأیید شد:</strong> اقدامات ارسال‌شده برای رفع آسیب‌پذیری لایه <strong>{{AssessmentLayer}}</strong> توسط سرپرست بررسی و تأیید شده است. این لایه اکنون آماده ارزیابی مجدد است.',
         introParagraph:
-          'لطفاً درخواست ارزیابی زیر را بررسی کرده و فرایند ارزیابی مجدد را آغاز کنید.',
+          'درخواست ارزیابی مجدد برای {{AssetName}} به شماره درخواست {{RequestNumber}} برای لایه {{AssessmentLayer}} توسط ناظر لرزیلبی لایه مورد تائید قرار گرفت.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده آسیب پذیری‌های رفع شده به کارتابل خود در سامانه سمپا مراجعه نموده و نسبت ارزیابی مجدد لایه اقدام فرمایید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
-          { label: 'نام دارایی', value: '{{AssetName}}' },
-          { label: 'خط مبنای دارایی', value: '{{AssetBaseline}}' },
-          { label: 'لایه ارزیابی', value: '{{AssessmentLayer}}' },
           {
-            label: 'تاریخ و زمان تأیید',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          { label: 'لایه(های) مورد ارزیابی', value: '{{AssessmentLayers}}' },
+          {
+            label: 'واحد سازمانی متقاضی درخواست ارزیابی',
+            value: '{{Applicant.OrganizationUnit}}',
+          },
+          { label: 'نام متقاضی درخواست ارزیابی', value: '{{ApplicantName}}' },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (تائید ارزیابی مجدد)',
             value: '{{ReviewLayerRemediatesAcceptDateTime}}',
           },
         ],
-        closingNote:
-          'لطفاً ارزیابی مجدد اقدامات تأییدشده را انجام داده و نتایج ارزیابی را در سامپا به‌روزرسانی کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
@@ -1697,6 +1814,13 @@ const eventTypes: {
         AssetBaseline: { type: 'string' },
         AssessmentLayer: { type: 'string' },
         ReviewLayerRemediatesAcceptDateTime: { type: 'string' },
+        Applicant: {
+          type: 'object',
+          properties: { OrganizationUnit: { type: 'string' } },
+          required: ['OrganizationUnit'],
+        },
+        ApplicantName: { type: 'string' },
+        AssessmentLayers: { type: 'string' },
       },
       templateDataRequired: [
         'RequestNumber',
@@ -1707,8 +1831,6 @@ const eventTypes: {
       ],
     }),
   },
-
-  // ─── 31. Assessment Request Cancelled  ───────────────────────────────
   {
     ...BASE_ENTRY,
     id: 'b4c72e91-3f5d-4a8b-9e1c-0d7f83a2c564',
@@ -1720,29 +1842,34 @@ const eventTypes: {
     dataSchema: buildDataSchema({
       subject: 'Assessment Request Cancelled',
       templateHtml: buildEmailTemplate({
+        negative: true,
+        documentTitle: 'لغو درخواست ارزیابی',
+        brand: 'سامانه مدیریت و پایش امنیت (سمپا)',
         titleText: 'لغو درخواست ارزیابی',
-        subtitleText: 'درخواست توسط مدیر امنیت / ناظر ارشد امنیت لغو شده است',
-        accentColor: '#c0392b',
-        bannerColor: '#fdf3f3',
-        bannerBorderColor: '#c0392b',
+        subtitleText: 'اطلاع‌رسانی',
         salutation: 'متقاضی و مدیر متقاضی گرامی،',
-        bannerContent:
-          '<strong>درخواست لغو شد:</strong> درخواست ارزیابی شماره <strong>{{RequestNumber}}</strong> در تاریخ و زمان <strong>{{CancellationDateTime}}</strong> توسط مدیر امنیت / ناظر ارشد امنیت لغو شده است. تمامی لایه‌های ارزیابی متوقف شده‌اند.',
         introParagraph:
-          'لطفاً جزئیات لغو درخواست را در ادامه بررسی کنید. در صورت تصور اشتباه بودن این اقدام، لطفاً با تیم مدیر امنیت / ناظر ارشد امنیت تماس بگیرید.',
+          'درخواست ارزیابی برای {{AssetName}} به شماره درخواست {{RequestNumber}} لغو گردید.',
+        bannerContent:
+          'اقدام مورد انتظار: برای مشاهده علت لغو درخواست، به کارتابل خود در سامانه سمپا مراجعه نمایید.',
+        detailsTitle: 'جزئیات درخواست',
         detailRows: [
           { label: 'شماره درخواست', value: '{{RequestNumber}}' },
           {
-            label: 'تاریخ و زمان لغو',
+            label: 'نام و نسخه مبنای دارایی مورد ارزیابی',
+            value: '{{AssetName}} ({{AssetBaseline}})',
+          },
+          {
+            label: 'تاریخ و زمان آخرین اقدام (لغو درخواست)',
             value: '{{CancellationDateTime}}',
           },
         ],
-        closingNote:
-          'برای دریافت اطلاعات تکمیلی درباره این درخواست ارزیابی، به سامپا مراجعه کنید.',
       }),
       templateDataProperties: {
         RequestNumber: { type: 'string' },
         CancellationDateTime: { type: 'string' },
+        AssetBaseline: { type: 'string' },
+        AssetName: { type: 'string' },
       },
       templateDataRequired: ['RequestNumber', 'CancellationDateTime'],
     }),

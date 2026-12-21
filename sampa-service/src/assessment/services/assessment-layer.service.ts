@@ -1,3 +1,4 @@
+import { applicantData, requestLayerNames } from '../helpers/notification-data';
 import {
   BadRequestException,
   ForbiddenException,
@@ -698,6 +699,7 @@ export class AssessmentLayerService {
         assessmentRequest: {
           asset: true,
           applicant: true,
+          assessmentLayers: { assessmentType: true },
           testcaseContents: {
             testcaseItem: true,
           },
@@ -928,6 +930,7 @@ export class AssessmentLayerService {
           asset: true,
           ciso: true,
           applicant: true,
+          assessmentLayers: { assessmentType: true },
           applicantManager: true,
         },
       },
@@ -1416,6 +1419,7 @@ export class AssessmentLayerService {
         },
         assessmentRequest: {
           asset: true,
+          applicant: true,
         },
       },
     });
@@ -1944,13 +1948,14 @@ export class AssessmentLayerService {
         Template_Data: {
           RequestNumber: request.requestNumber,
           AssessmentLayer: assessmentLayer,
+          AssessmentLayers: requestLayerNames(request),
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           ApplicantName: applicantName,
           Applicant: {
-            OrganizationUnit: request.applicant?.departmentName,
+            OrganizationUnit: request.applicant?.departmentName ?? '',
           },
-          SubmissionDateTime: this.formatJalaliDateTime(finalizedAt),
+          OnboardingFinalizeSpecsDateTime: this.formatJalaliDateTime(finalizedAt),
         },
       },
       scheduledAt: new Date().toISOString(),
@@ -2550,6 +2555,7 @@ export class AssessmentLayerService {
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           AssessmentLayers: assessmentLayersText,
+          AssessmentLayer: layer.assessmentType?.description || layer.assessmentType?.name,
           LayerAssessmentReviewFinishDateTime:
             this.formatJalaliDateTime(reviewedAt),
         },
@@ -2670,6 +2676,7 @@ export class AssessmentLayerService {
         Template_Data: {
           RequestNumber: request.requestNumber,
           AssessmentLayer: assessmentLayer,
+          AssessmentLayers: requestLayerNames(request),
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           LayerReportIssuedRemarkDateTime:
@@ -2843,6 +2850,8 @@ export class AssessmentLayerService {
         Template_Data: {
           RequestNumber: request.requestNumber,
           AssessmentLayer: assessmentLayer,
+          AssessmentLayers: requestLayerNames(request),
+          ...applicantData(request),
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           RemediateLayerVulnerabilitiesDeclineDateTime:
@@ -3003,6 +3012,7 @@ export class AssessmentLayerService {
         Template_Data: {
           RequestNumber: request.requestNumber,
           AssessmentLayer: assessmentLayer,
+          ...applicantData(request),
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           LayerAssessmentFulfilledReinstateDateTime:
@@ -3067,6 +3077,8 @@ export class AssessmentLayerService {
           AssetName: request.asset?.title,
           AssetBaseline: request.assetToAuditBaseline,
           AssessmentLayer: layer.assessmentType?.name,
+          AssessmentLayers: requestLayerNames(request),
+          ...applicantData(request),
           ReviewLayerRemediatesAcceptDateTime:
             this.formatJalaliDateTime(acceptedAt),
         },
