@@ -71,6 +71,50 @@ describe('GET /admin-tasks/request-status', () => {
     expect(body.data).toEqual({ requests: [], take: 20, hasMore: false });
   });
 
+  it.each([2, 3])(
+    'uses take and checks for an extra row among %i matches',
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, i) => ({ id: String(i) }));
+      builder.getMany.mockResolvedValueOnce(rows);
+      const duties = {
+        innerJoin: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        distinct: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue([]),
+      };
+      transaction.mockImplementationOnce((_level, run) =>
+        run({
+          createQueryBuilder: jest
+            .fn()
+            .mockReturnValueOnce(builder)
+            .mockReturnValueOnce(duties),
+          find: jest.fn().mockResolvedValue([]),
+        }),
+      );
+      const { body } = await request(app.getHttpServer())
+        .get(path)
+        .query({ assetName: 'CRM', skip: 4, take: 2 })
+        .expect(200);
+      expect(builder.setFindOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 4, take: 3 }),
+      );
+      expect(body.data).toMatchObject({ take: 2, hasMore: count > 2 });
+      expect(body.data.requests).toHaveLength(2);
+    },
+  );
+
+  it.each([0, -1, 1.5, 'bad', 101])('rejects take=%s', async (take) => {
+    await request(app.getHttpServer())
+      .get(path)
+      .query({ requestId: id, take })
+      .expect(400);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it.each([
     {},
     { assetName: '  ' },

@@ -1,11 +1,28 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOperation,
+  ApiPropertyOptional,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { AdminGuard } from 'src/common/guards/admin.guard';
 import { responseGenerator } from 'src/common/helpers/response-generator';
 import {
   RequestLayerLookupDto,
   RequestLayerLookupService,
 } from './request-layer-lookup.service';
+
+export class RequestStatusQueryDto extends RequestLayerLookupDto {
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 100, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  take?: number;
+}
 
 @ApiTags('AdminTasks')
 @UseGuards(AdminGuard)
@@ -44,10 +61,13 @@ export class RequestStatusController {
     name: 'skip',
     required: false,
     type: Number,
-    description: 'Number of requests to skip (20 per page)',
+    description: 'Number of requests to skip',
   })
-  async find(@Query() query: RequestLayerLookupDto) {
-    const { requests, take, hasMore } = await this.lookup.find(query);
+  async find(@Query() query: RequestStatusQueryDto) {
+    const { requests, take, hasMore } = await this.lookup.find(
+      query,
+      query.take,
+    );
     return responseGenerator({
       message: 'successful',
       data: {

@@ -35,7 +35,6 @@ export class RequestLayerLookupDto {
 }
 
 const filters = ['requestNumber', 'assetName', 'layerId', 'requestId'] as const;
-const take = 20;
 type PageRequest = AssessmentRequest & { assetId: string | null };
 type WorkflowRole = Pick<Role, 'id' | 'name'>;
 type Duty = { action: string; role: WorkflowRole };
@@ -92,7 +91,7 @@ function groupUsers(group: Group, role: WorkflowRole) {
 export class RequestLayerLookupService {
   constructor(private readonly db: DataSource) {}
 
-  async find(query: RequestLayerLookupDto) {
+  async find(query: RequestLayerLookupDto, take = 20) {
     const where = requestFilter(query);
     return this.db.transaction('REPEATABLE READ', async (manager) => {
       const matches = (await manager
