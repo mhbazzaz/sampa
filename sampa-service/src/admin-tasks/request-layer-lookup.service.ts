@@ -175,7 +175,7 @@ export class RequestLayerLookupService {
     const duties = await this.loadDuties(manager, stateIds);
     const candidateIds = new Set(
       [
-        ...page.flatMap((r) => [r.applicantId, r.applicantManagerId, r.cisoId]),
+        ...page.flatMap((r) => [r.applicantManagerId, r.cisoId]),
         ...groups.flatMap((g) =>
           (g.groupMembership ?? []).map((m) => m.userId),
         ),
@@ -195,12 +195,14 @@ export class RequestLayerLookupService {
       for (const { role } of byRole) {
         if (typesByRole.has(role.id)) continue;
         const applicable = new Map<string, ReturnType<typeof teamPositions>>();
+        typesByRole.set(role.id, applicable);
+        // Applicant assignments come exclusively from the request group's members.
+        if (role.name === 'applicant') continue;
         for (const type of types) {
           const positions = teamPositions(type, role);
           if (positions.isSAM || positions.isLead || positions.isMember)
             applicable.set(type.id, positions);
         }
-        typesByRole.set(role.id, applicable);
       }
     }
 
@@ -220,7 +222,6 @@ export class RequestLayerLookupService {
             ),
       );
       const direct = new Map([
-        ['applicant', request.applicantId],
         ['applicant manager', request.applicantManagerId],
         ['ciso', request.cisoId],
       ]);

@@ -176,6 +176,141 @@ describe('GET /admin-tasks/request-status', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it('returns only the assigned auditor among four CSA auditors', async () => {
+    const type = { id: 'csa', name: 'csa' };
+    const layer = {
+      assessmentRequestId: id,
+      assessmentTypeId: type.id,
+      assessmentType: type,
+      stateId: 'pending',
+    };
+    const auditors = ['assigned', 'other-layer', 'group-only', 'lead'].map(
+      (user) => ({
+        id: user,
+        username: user,
+        roles: [{ id: 'auditor' }],
+      }),
+    );
+    builder.getMany.mockResolvedValueOnce([{ id, groupId: 'group' }]);
+    mockWorkflow(
+      [
+        {
+          stateId: 'pending',
+          nextStateId: 'review',
+          roleId: 'auditor',
+          roleName: 'csa auditor',
+          action: ActionEnum.PendingLayerTestcasesSubmit,
+        },
+      ],
+      new Map<unknown, object[]>([
+        [AssessmentType, [type]],
+        [
+          AssessmentLayer,
+          [
+            {
+              ...layer,
+              id: 'a',
+              assessmentTeams: [
+                { memberId: 'assigned', isMember: true },
+                { memberId: 'lead', isLead: true },
+                { memberId: 'wrong-role', isMember: true },
+              ],
+            },
+            {
+              ...layer,
+              id: 'b',
+              assessmentTeams: [{ memberId: 'other-layer', isMember: true }],
+            },
+          ],
+        ],
+        [
+          Group,
+          [
+            {
+              id: 'group',
+              roles: [{ id: 'auditor' }],
+              groupMembership: [{ userId: 'group-only', isMember: true }],
+            },
+          ],
+        ],
+        [Member, [...auditors, { id: 'wrong-role', roles: [] }]],
+      ]),
+    );
+    const { body } = await request(app.getHttpServer())
+      .get(path)
+      .query({ requestId: id })
+      .expect(200);
+    const [a, b] = body.data.requests[0].layers;
+    expect(a.actions).toEqual([
+      {
+        role: 'csa auditor',
+        action: ActionEnum.PendingLayerTestcasesSubmit,
+        users: [{ id: 'assigned', username: 'assigned' }],
+      },
+    ]);
+    expect(b.actions[0].users).toEqual([
+      { id: 'other-layer', username: 'other-layer' },
+    ]);
+  });
+
+  it('requires both applicant role and request group membership for request and layer actions', async () => {
+    builder.getMany.mockResolvedValueOnce([
+      { id, groupId: 'group', applicantId: 'former', stateId: 'draft' },
+      {
+        id: 'other',
+        groupId: 'empty',
+        applicantId: 'former',
+        stateId: 'draft',
+      },
+    ]);
+    const role = { roleId: 'app', roleName: 'applicant', nextStateId: 'next' };
+    mockWorkflow(
+      [
+        { ...role, stateId: 'draft', action: ActionEnum.DraftRegister },
+        {
+          ...role,
+          stateId: 'remediate',
+          action: ActionEnum.RemediateLayerVulnerabilitiesFinalize,
+        },
+      ],
+      new Map<unknown, object[]>([
+        [
+          AssessmentLayer,
+          [{ id: 'layer', assessmentRequestId: id, stateId: 'remediate' }],
+        ],
+        [
+          Group,
+          [
+            {
+              id: 'group',
+              groupMembership: [
+                { userId: 'current', isMember: true },
+                { userId: 'wrong-role', isMember: true },
+                { userId: 'lead', isLead: true },
+              ],
+            },
+            { id: 'empty', groupMembership: [] },
+          ],
+        ],
+        [
+          Member,
+          [
+            ...['former', 'current', 'lead'].map((user) => ({
+              id: user,
+              roles: [{ id: 'app' }],
+            })),
+            { id: 'wrong-role', roles: [] },
+          ],
+        ],
+      ]),
+    );
+    const { body } = await request(app.getHttpServer()).get(path).expect(200);
+    const [first, second] = body.data.requests;
+    expect(first.actions[0].users).toEqual([{ id: 'current' }]);
+    expect(first.layers[0].actions[0].users).toEqual([{ id: 'current' }]);
+    expect(second.actions[0].users).toEqual([]);
+  });
+
   it('matches decisions to assigned users and keeps layer assignments separate', async () => {
     const manager = {
       id: 'm',
