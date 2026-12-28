@@ -1,12 +1,14 @@
 import { LayerStates } from 'src/common/enums/layer-states.enum';
 import { RequestStates } from 'src/common/enums/request-states.enum';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request = require('supertest');
 import { DataSource, ILike } from 'typeorm';
 import { AdminGuard } from 'src/common/guards/admin.guard';
 import { RequestLayerLookupService } from './request-layer-lookup.service';
-import { RequestStatusController } from './request-status.controller';
+import { AdminTasksController } from './admin-tasks.controller';
+import { AdminTasksService } from './admin-tasks.service';
 
 describe('GET /admin-tasks/request-status', () => {
   const path = '/admin-tasks/request-status';
@@ -24,9 +26,10 @@ describe('GET /admin-tasks/request-status', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [RequestStatusController],
+      controllers: [AdminTasksController],
       providers: [
         RequestLayerLookupService,
+        { provide: AdminTasksService, useValue: {} },
         { provide: DataSource, useValue: { transaction } },
       ],
     })
@@ -45,6 +48,38 @@ describe('GET /admin-tasks/request-status', () => {
     jest.clearAllMocks();
   });
   afterAll(async () => app.close());
+
+  it('documents the four filters and optional pagination on the status route', () => {
+    const { paths } = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().build(),
+    );
+    const params = paths[path].get?.parameters ?? [];
+    expect(params).toHaveLength(6);
+    for (const name of [
+      'requestId',
+      'requestNumber',
+      'layerId',
+      'assetName',
+      'skip',
+      'take',
+    ]) {
+      expect(params).toContainEqual(
+        expect.objectContaining({ name, in: 'query', required: false }),
+      );
+    }
+  });
+
+  it('keeps the original lookup page size and offset handling', async () => {
+    const { body } = await request(app.getHttpServer())
+      .get('/admin-tasks/request-layer-lookup')
+      .query({ requestId: id, skip: 2, take: 5 })
+      .expect(200);
+    expect(body.data.take).toBe(20);
+    expect(builder.setFindOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 2, take: 21 }),
+    );
+  });
 
   it('requires admin access', async () => {
     canActivate.mockReturnValueOnce(false);

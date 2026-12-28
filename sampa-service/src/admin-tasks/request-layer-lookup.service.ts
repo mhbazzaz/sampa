@@ -1,13 +1,4 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import {
-  IsInt,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-  Min,
-} from 'class-validator';
 import {
   Any,
   DataSource,
@@ -25,14 +16,10 @@ import { Member } from 'src/member/entities/member.entity';
 import { Role } from 'src/role/entities/role.entity';
 import { StateTransition } from 'src/state-transition/entities/state-transition.entity';
 import { State } from 'src/states/entities/state.entity';
-
-export class RequestLayerLookupDto {
-  @IsOptional() @IsString() @MaxLength(200) requestNumber?: string;
-  @IsOptional() @IsString() @MaxLength(200) assetName?: string;
-  @IsOptional() @IsUUID() layerId?: string;
-  @IsOptional() @IsUUID() requestId?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) skip = 0;
-}
+import {
+  FindAllRequestStatusQueryDto,
+  RequestLayerLookupDto,
+} from './dto/input/find-all-request-status-query.dto';
 
 const filters = ['requestNumber', 'assetName', 'layerId', 'requestId'] as const;
 type PageRequest = AssessmentRequest & { assetId: string | null };
@@ -91,6 +78,31 @@ function groupUsers(group: Group, role: WorkflowRole) {
 export class RequestLayerLookupService {
   constructor(private readonly db: DataSource) {}
 
+  //------------------------------
+  async findAllRequestStatus(query: FindAllRequestStatusQueryDto) {
+    const { requests, take, hasMore } = await this.find(query, query.take);
+
+    return {
+      take,
+      hasMore,
+      requests: requests.map(
+        ({ id, requestNumber, assetName, status, layers }) => ({
+          requestId: id,
+          requestNumber,
+          assetName,
+          status,
+          layers: layers.map((layer) => ({
+            layerId: layer.id,
+            type: layer.type,
+            status: layer.status,
+            actionRoles: [...new Set(layer.actions.map(({ role }) => role))],
+          })),
+        }),
+      ),
+    };
+  }
+
+  //------------------------------
   async find(query: RequestLayerLookupDto, take = 20) {
     const where = requestFilter(query);
     return this.db.transaction('REPEATABLE READ', async (manager) => {
