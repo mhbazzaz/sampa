@@ -18,7 +18,14 @@ export class AdminTasksController {
   ) {}
 
   @Get('request-layer-lookup')
-  @ApiOperation({ summary: 'Find current request and layer action owners' })
+  @ApiOperation({
+    summary: 'Find current request and layer action owners',
+    description:
+      'Supply exactly one of requestNumber, assetName, layerId or requestId. ' +
+      'Returns up to 20 requests with their statuses and layers. Each layer lists ' +
+      'distinct actionRoles for its current status, including roles with no assigned user. ' +
+      'Use skip to fetch the next page when hasMore is true.',
+  })
   async requestLayerLookup(@Query() query: RequestLayerLookupDto) {
     return responseGenerator({
       message: 'successful',

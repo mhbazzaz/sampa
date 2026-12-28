@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsInt,
@@ -27,11 +28,34 @@ import { StateTransition } from 'src/state-transition/entities/state-transition.
 import { State } from 'src/states/entities/state.entity';
 
 export class RequestLayerLookupDto {
-  @IsOptional() @IsString() @MaxLength(200) requestNumber?: string;
-  @IsOptional() @IsString() @MaxLength(200) assetName?: string;
-  @IsOptional() @IsUUID() layerId?: string;
-  @IsOptional() @IsUUID() requestId?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) skip = 0;
+  @ApiPropertyOptional({ description: 'Exact request number' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  requestNumber?: string;
+
+  @ApiPropertyOptional({ description: 'Case-insensitive part of the asset title' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  assetName?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  layerId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
+
+  @ApiPropertyOptional({ minimum: 0, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  skip = 0;
 }
 
 const filters = ['requestNumber', 'assetName', 'layerId', 'requestId'] as const;
@@ -269,12 +293,16 @@ export class RequestLayerLookupService {
         assetName: request.asset?.title ?? null,
         status: status.get(request.stateId) ?? null,
         actions: actions(request.stateId, requestLayers),
-        layers: requestLayers.map((l) => ({
-          id: l.id,
-          type: l.assessmentType?.name ?? null,
-          status: status.get(l.stateId) ?? null,
-          actions: actions(l.stateId, [l]),
-        })),
+        layers: requestLayers.map((layer) => {
+          const layerActions = actions(layer.stateId, [layer]);
+          return {
+            id: layer.id,
+            type: layer.assessmentType?.name ?? null,
+            status: status.get(layer.stateId) ?? null,
+            actionRoles: [...new Set(layerActions.map((entry) => entry.role))],
+            actions: layerActions,
+          };
+        }),
       };
     });
   }
