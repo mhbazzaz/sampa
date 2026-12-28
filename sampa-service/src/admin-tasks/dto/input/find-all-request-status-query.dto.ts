@@ -1,4 +1,4 @@
-import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsInt,
   IsOptional,
@@ -45,8 +45,3 @@ export class FindAllRequestStatusQueryDto extends PaginationDto {
   @Max(100)
   take = 20;
 }
-
-export class RequestLayerLookupDto extends OmitType(
-  FindAllRequestStatusQueryDto,
-  ['take'] as const,
-) {}

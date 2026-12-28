@@ -1,3 +1,9 @@
+import { ActionEnum } from 'src/common/enums/action.enum';
+import { AssessmentLayer } from 'src/assessment/entities/assessment-layer.entity';
+import { AssessmentType } from 'src/assessment/entities/assessment-type.entity';
+import { Member } from 'src/member/entities/member.entity';
+import { State } from 'src/states/entities/state.entity';
+import { Group } from 'src/group/entities/group.entity';
 import { LayerStates } from 'src/common/enums/layer-states.enum';
 import { RequestStates } from 'src/common/enums/request-states.enum';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -23,6 +29,31 @@ describe('GET /admin-tasks/request-status', () => {
     run({ createQueryBuilder: () => builder }),
   );
   let app: INestApplication;
+
+  function mockWorkflow(
+    transitions: object[] = [],
+    rows = new Map<unknown, object[]>(),
+  ) {
+    const duties = {
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue(transitions),
+    };
+    transaction.mockImplementationOnce((_level, run) =>
+      run({
+        createQueryBuilder: jest
+          .fn()
+          .mockReturnValueOnce(builder)
+          .mockReturnValueOnce(duties),
+        find: async (entity: unknown) => rows.get(entity) ?? [],
+      }),
+    );
+  }
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -70,14 +101,16 @@ describe('GET /admin-tasks/request-status', () => {
     }
   });
 
-  it('keeps the original lookup page size and offset handling', async () => {
-    const { body } = await request(app.getHttpServer())
+  it('removes the separate lookup route', async () => {
+    await request(app.getHttpServer())
       .get('/admin-tasks/request-layer-lookup')
-      .query({ requestId: id, skip: 2, take: 5 })
-      .expect(200);
-    expect(body.data.take).toBe(20);
+      .expect(404);
+  });
+
+  it('lists all requests when no filter is supplied', async () => {
+    await request(app.getHttpServer()).get(path).expect(200);
     expect(builder.setFindOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: 2, take: 21 }),
+      expect.objectContaining({ where: {}, skip: 0, take: 21 }),
     );
   });
 
@@ -111,28 +144,10 @@ describe('GET /admin-tasks/request-status', () => {
     async (count) => {
       const rows = Array.from({ length: count }, (_, i) => ({ id: String(i) }));
       builder.getMany.mockResolvedValueOnce(rows);
-      const duties = {
-        innerJoin: jest.fn().mockReturnThis(),
-        select: jest.fn().mockReturnThis(),
-        addSelect: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        distinct: jest.fn().mockReturnThis(),
-        orderBy: jest.fn().mockReturnThis(),
-        addOrderBy: jest.fn().mockReturnThis(),
-        getRawMany: jest.fn().mockResolvedValue([]),
-      };
-      transaction.mockImplementationOnce((_level, run) =>
-        run({
-          createQueryBuilder: jest
-            .fn()
-            .mockReturnValueOnce(builder)
-            .mockReturnValueOnce(duties),
-          find: jest.fn().mockResolvedValue([]),
-        }),
-      );
+      mockWorkflow();
       const { body } = await request(app.getHttpServer())
         .get(path)
-        .query({ assetName: 'CRM', skip: 4, take: 2 })
+        .query({ skip: 4, take: 2 })
         .expect(200);
       expect(builder.setFindOptions).toHaveBeenCalledWith(
         expect.objectContaining({ skip: 4, take: 3 }),
@@ -151,7 +166,6 @@ describe('GET /admin-tasks/request-status', () => {
   });
 
   it.each([
-    {},
     { assetName: '  ' },
     { requestId: 'invalid' },
     { layerId: 'invalid' },
@@ -162,73 +176,137 @@ describe('GET /admin-tasks/request-status', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('shows distinct roles per layer without exposing user details', async () => {
-    const action = { role: 'ava supervisor', action: 'approve', users: [] };
-    const layer = {
-      id: 'a',
-      type: 'ava',
-      status: LayerStates.LayerAssessmentFinalReview,
-      actions: [action, { ...action, action: 'return' }],
+  it('matches decisions to assigned users and keeps layer assignments separate', async () => {
+    const manager = {
+      id: 'm',
+      username: 'manager',
+      firstName: 'M',
+      lastName: 'One',
     };
-    const first = {
-      id: '1',
+    const lead = { id: 'l', username: 'lead', firstName: 'L', lastName: 'Two' };
+    const type = { id: 'ava', name: 'ava' };
+    const layer = {
+      assessmentRequestId: '1',
+      assessmentTypeId: type.id,
+      assessmentType: type,
+      stateId: 'review',
+    };
+    const approval = {
+      stateId: 'submitted',
+      nextStateId: 'approved',
+      roleId: 'manager',
+      roleName: 'applicant manager',
+      action: ActionEnum.SubmittedApprove,
+    };
+    const review = {
+      stateId: 'review',
+      nextStateId: 'next',
+      roleId: 'lead',
+      roleName: 'ava supervisor',
+      action: ActionEnum.LayerAssessmentCompletedAccept,
+    };
+    builder.getMany.mockResolvedValueOnce([
+      {
+        id: '1',
+        requestNumber: '001',
+        asset: { title: 'CRM' },
+        stateId: 'submitted',
+        applicantManagerId: 'm',
+        groupId: 'team',
+      },
+      { id: '2', requestNumber: '002', stateId: 'closed' },
+    ]);
+    mockWorkflow(
+      [
+        approval,
+        {
+          ...approval,
+          action: ActionEnum.SubmittedDecline,
+          nextStateId: 'draft',
+        },
+        {
+          ...approval,
+          action: ActionEnum.SubmittedModify,
+          nextStateId: 'submitted',
+        },
+        { ...approval, action: ActionEnum.ClosedReopen, stateId: 'closed' },
+        review,
+        { ...review, action: ActionEnum.CancelRequest },
+      ],
+      new Map<unknown, object[]>([
+        [AssessmentType, [type]],
+        [
+          State,
+          [
+            { id: 'submitted', name: RequestStates.Submitted },
+            { id: 'review', name: LayerStates.LayerAssessmentCompleted },
+            { id: 'closed', name: RequestStates.Closed },
+          ],
+        ],
+        [
+          AssessmentLayer,
+          [
+            {
+              ...layer,
+              id: 'a',
+              assessmentTeams: [{ isLead: true, memberId: 'l' }],
+            },
+            { ...layer, id: 'b', assessmentTeams: [] },
+          ],
+        ],
+        [
+          Group,
+          [
+            {
+              id: 'team',
+              roles: [{ id: 'lead' }],
+              groupMembership: [{ userId: 'other', isMember: true }],
+            },
+          ],
+        ],
+        [
+          Member,
+          [
+            { ...manager, roles: [{ id: 'manager' }] },
+            { ...lead, roles: [{ id: 'lead' }] },
+            { id: 'other', roles: [{ id: 'lead' }] },
+          ],
+        ],
+      ]),
+    );
+    const { body } = await request(app.getHttpServer()).get(path).expect(200);
+    const [first, second] = body.data.requests;
+    expect(first.actions).toEqual(
+      [ActionEnum.SubmittedApprove, ActionEnum.SubmittedDecline].map(
+        (action) => ({ action, role: approval.roleName, users: [manager] }),
+      ),
+    );
+    expect(first).toMatchObject({
+      requestId: '1',
+      status: RequestStates.Submitted,
       requestNumber: '001',
       assetName: 'CRM',
-      status: RequestStates.UnderAnalysis,
+    });
+    expect(first.layers).toEqual(
+      ['a', 'b'].map((layerId) => ({
+        layerId,
+        type: 'ava',
+        status: LayerStates.LayerAssessmentCompleted,
+        actionRoles: [review.roleName],
+        actions: [
+          {
+            action: review.action,
+            role: review.roleName,
+            users: layerId === 'a' ? [lead] : [],
+          },
+        ],
+      })),
+    );
+    expect(second).toMatchObject({
+      requestId: '2',
+      status: RequestStates.Closed,
       actions: [],
-      layers: [
-        layer,
-        {
-          ...layer,
-          id: 'b',
-          type: 'soc',
-          status: LayerStates.LayerClosure,
-          actions: [],
-        },
-      ],
-    };
-    jest
-      .spyOn(app.get(RequestLayerLookupService), 'find')
-      .mockResolvedValueOnce({
-        requests: [
-          first,
-          { ...first, id: '2', requestNumber: '002', layers: [] },
-        ],
-        take: 20,
-        hasMore: false,
-      });
-    const { body } = await request(app.getHttpServer())
-      .get(path)
-      .query({ assetName: 'CRM' })
-      .expect(200);
-    expect(body.data.requests).toEqual([
-      {
-        requestId: '1',
-        requestNumber: '001',
-        assetName: 'CRM',
-        status: RequestStates.UnderAnalysis,
-        layers: [
-          {
-            layerId: 'a',
-            type: 'ava',
-            status: LayerStates.LayerAssessmentFinalReview,
-            actionRoles: ['ava supervisor'],
-          },
-          {
-            layerId: 'b',
-            type: 'soc',
-            status: LayerStates.LayerClosure,
-            actionRoles: [],
-          },
-        ],
-      },
-      {
-        requestId: '2',
-        requestNumber: '002',
-        assetName: 'CRM',
-        status: RequestStates.UnderAnalysis,
-        layers: [],
-      },
-    ]);
+      layers: [],
+    });
   });
 });

@@ -11,30 +11,35 @@ import { AssessmentRequest } from 'src/assessment/entities/assessment-request.en
 import { AssessmentLayer } from 'src/assessment/entities/assessment-layer.entity';
 import { AssessmentType } from 'src/assessment/entities/assessment-type.entity';
 import { Group } from 'src/group/entities/group.entity';
+import { ActionEnum } from 'src/common/enums/action.enum';
 import { BindingType } from 'src/common/enums/binding-type.enum';
 import { Member } from 'src/member/entities/member.entity';
 import { Role } from 'src/role/entities/role.entity';
 import { StateTransition } from 'src/state-transition/entities/state-transition.entity';
 import { State } from 'src/states/entities/state.entity';
-import {
-  FindAllRequestStatusQueryDto,
-  RequestLayerLookupDto,
-} from './dto/input/find-all-request-status-query.dto';
+import { FindAllRequestStatusQueryDto } from './dto/input/find-all-request-status-query.dto';
 
 const filters = ['requestNumber', 'assetName', 'layerId', 'requestId'] as const;
+// Administrative overrides are available even when no decision is pending.
+const overrides = new Set<string>([
+  ActionEnum.CancelRequest,
+  ActionEnum.ClosedReopen,
+  ActionEnum.LayerAssessmentFulfilledReinstate,
+]);
 type PageRequest = AssessmentRequest & { assetId: string | null };
 type WorkflowRole = Pick<Role, 'id' | 'name'>;
 type Duty = { action: string; role: WorkflowRole };
 
 function requestFilter(
-  query: RequestLayerLookupDto,
+  query: FindAllRequestStatusQueryDto,
 ): FindOptionsWhere<AssessmentRequest> {
   const keys = filters.filter((key) => query[key] !== undefined);
+  if (!keys.length) return {};
   const key = keys[0];
   const value = query[key]?.trim();
   if (keys.length !== 1 || !value) {
     throw new BadRequestException(
-      'Provide one requestNumber, assetName, layerId or requestId.',
+      'Provide at most one non-empty requestNumber, assetName, layerId or requestId.',
     );
   }
   switch (key) {
@@ -80,30 +85,7 @@ export class RequestLayerLookupService {
 
   //------------------------------
   async findAllRequestStatus(query: FindAllRequestStatusQueryDto) {
-    const { requests, take, hasMore } = await this.find(query, query.take);
-
-    return {
-      take,
-      hasMore,
-      requests: requests.map(
-        ({ id, requestNumber, assetName, status, layers }) => ({
-          requestId: id,
-          requestNumber,
-          assetName,
-          status,
-          layers: layers.map((layer) => ({
-            layerId: layer.id,
-            type: layer.type,
-            status: layer.status,
-            actionRoles: [...new Set(layer.actions.map(({ role }) => role))],
-          })),
-        }),
-      ),
-    };
-  }
-
-  //------------------------------
-  async find(query: RequestLayerLookupDto, take = 20) {
+    const { take = 20 } = query;
     const where = requestFilter(query);
     return this.db.transaction('REPEATABLE READ', async (manager) => {
       const matches = (await manager
@@ -251,8 +233,11 @@ export class RequestLayerLookupService {
             !scope.some((l) => applicable.has(l.assessmentTypeId))
           )
             return [];
-          const assigned = new Set(
-            requestGroups.flatMap((g) => groupUsers(g, role)),
+          // A group membership alone does not assign a team position on a layer.
+          const assigned = new Set<string>(
+            applicable.size
+              ? []
+              : requestGroups.flatMap((g) => groupUsers(g, role)),
           );
           const directId = direct.get(role.name);
           if (directId) assigned.add(directId);
@@ -275,17 +260,21 @@ export class RequestLayerLookupService {
         });
       }
       return {
-        id: request.id,
+        requestId: request.id,
         requestNumber: request.requestNumber,
         assetName: request.asset?.title ?? null,
         status: status.get(request.stateId) ?? null,
         actions: actions(request.stateId, requestLayers),
-        layers: requestLayers.map((l) => ({
-          id: l.id,
-          type: l.assessmentType?.name ?? null,
-          status: status.get(l.stateId) ?? null,
-          actions: actions(l.stateId, [l]),
-        })),
+        layers: requestLayers.map((layer) => {
+          const layerActions = actions(layer.stateId, [layer]);
+          return {
+            layerId: layer.id,
+            type: layer.assessmentType?.name ?? null,
+            status: status.get(layer.stateId) ?? null,
+            actionRoles: [...new Set(layerActions.map(({ role }) => role))],
+            actions: layerActions,
+          };
+        }),
       };
     });
   }
@@ -296,6 +285,7 @@ export class RequestLayerLookupService {
       .innerJoin('transition.action', 'action')
       .innerJoin('action.roles', 'role')
       .select('transition.currentStateId', 'stateId')
+      .addSelect('transition.nextStateId', 'nextStateId')
       .addSelect('action.name', 'action')
       .addSelect('role.id', 'roleId')
       .addSelect('role.name', 'roleName')
@@ -305,13 +295,21 @@ export class RequestLayerLookupService {
       .addOrderBy('role.name', 'ASC')
       .getRawMany<{
         stateId: string;
+        nextStateId: string;
         action: string;
         roleId: string;
         roleName: string;
       }>();
     const duties = new Map<string, Duty[]>();
-    for (const { stateId, action, roleId, roleName } of rows) {
+    for (const { stateId, nextStateId, action, roleId, roleName } of rows) {
+      if (stateId === nextStateId || overrides.has(action)) continue;
       const entries = duties.get(stateId) ?? [];
+      if (
+        entries.some(
+          (entry) => entry.action === action && entry.role.id === roleId,
+        )
+      )
+        continue;
       entries.push({ action, role: { id: roleId, name: roleName } });
       duties.set(stateId, entries);
     }
