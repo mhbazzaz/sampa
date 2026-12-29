@@ -6,15 +6,15 @@ export function applicantData(request: AssessmentRequest) {
   return {
     ApplicantName: [applicant?.firstName, applicant?.lastName]
       .filter(Boolean)
-      .join(' '),
-    Applicant: { OrganizationUnit: applicant?.departmentName ?? '' },
+      .join(' ') || '—',
+    Applicant: { OrganizationUnit: applicant?.departmentName || '—' },
   };
 }
 
 export function assetData(request: AssessmentRequest) {
   return {
-    AssetName: request.asset?.title ?? '',
-    AssetBaseline: request.assetToAuditBaseline,
+    AssetName: request.asset?.title || '—',
+    AssetBaseline: request.assetToAuditBaseline ?? '—',
   };
 }
 
@@ -29,4 +29,12 @@ export function requestLayerNames(request: AssessmentRequest): string {
   return layerNames(
     (request.assessmentLayers ?? []).map((layer) => layer.assessmentType),
   );
+}
+
+export function requestDetails(request: AssessmentRequest) {
+  return {
+    RequestNumber: request.requestNumber,
+    ...assetData(request),
+    ...applicantData(request),
+  };
 }

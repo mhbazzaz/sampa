@@ -1,4 +1,4 @@
-import { applicantData, assetData, layerNames, requestLayerNames } from '../helpers/notification-data';
+import { layerNames, requestDetails, requestLayerNames } from '../helpers/notification-data';
 import {
   BadRequestException,
   ForbiddenException,
@@ -389,10 +389,10 @@ export class AssessmentRequestService {
           Template_Data: {
             RequestNumber: createdRequest.requestNumber,
             AssetName: assetToAudit.title,
-            AssetBaseline: assetToAuditBaseline,
+            AssetBaseline: assetToAuditBaseline ?? '—',
             AssessmentLayers: layerNames(assessmentTypes),
-            Applicant: { OrganizationUnit: member.departmentName ?? '' },
-            ApplicantName: applicantName,
+            Applicant: { OrganizationUnit: member.departmentName || '—' },
+            ApplicantName: applicantName || '—',
             SubmissionDateTime: this.formatJalaliDateTime(new Date()),
             RequestUrl: requestUrl,
           },
@@ -2989,7 +2989,7 @@ export class AssessmentRequestService {
     const request = await this.assessmentRequestRepository.findOne({
       where: { id },
       relations: {
-        assessmentLayers: true,
+        assessmentLayers: { assessmentType: true },
         asset: true,
         applicant: true,
         applicantManager: true,
@@ -3101,7 +3101,7 @@ export class AssessmentRequestService {
     const request = await this.assessmentRequestRepository.findOne({
       where: { id },
       relations: {
-        assessmentLayers: true,
+        assessmentLayers: { assessmentType: true },
         asset: true,
         applicant: true,
         applicantManager: true,
@@ -3271,8 +3271,8 @@ export class AssessmentRequestService {
           To: [applicantEmail, applicantManagerEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
+          ...requestDetails(request),
+          AssessmentLayers: requestLayerNames(request),
           CancellationDateTime: this.formatJalaliDateTime(cancellationDateTime),
         },
       },
@@ -3396,10 +3396,8 @@ export class AssessmentRequestService {
           To: [applicantManagerEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
+          ...requestDetails(request),
           AssessmentLayers: requestLayerNames(request),
-          ...applicantData(request),
           SubmissionDateTime: this.formatJalaliDateTime(new Date()),
           RequestUrl: requestUrl,
         },
@@ -3454,10 +3452,9 @@ export class AssessmentRequestService {
           To: recipientEmails,
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          AssetName: request.asset?.title ?? '',
-          ...applicantData(request),
-          ApprovalDateTime: this.formatJalaliDateTime(request.updatedAt),
+          ...requestDetails(request),
+          AssessmentLayers: requestLayerNames(request),
+          ApprovalDateTime: this.formatJalaliDateTime(new Date(submissionDateTime)),
           RequestUrl: requestUrl,
         },
       },
@@ -3512,8 +3509,8 @@ export class AssessmentRequestService {
           To: [applicantEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
+          ...requestDetails(request),
+          AssessmentLayers: requestLayerNames(request),
           ApplicantManagerName: applicantManagerName,
           DeclineDateTime: this.formatJalaliDateTime(new Date()),
           LatestRequestComment: comments[0][0].comment,
@@ -3570,11 +3567,10 @@ export class AssessmentRequestService {
           To: [applicantManagerEmail, applicantEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
-          ApplicantName: applicantData(request).ApplicantName,
+          ...requestDetails(request),
+          AssessmentLayers: requestLayerNames(request),
           DisapproveDateTime: this.formatJalaliDateTime(
-            request.updatedAt ?? new Date(),
+            new Date(disapproveDateTime),
           ),
           LatestRequestComment: comments[0][0].comment,
         },
@@ -3612,7 +3608,7 @@ export class AssessmentRequestService {
     const applicantEmail = `k_hayrapetian@isc.co.ir`;
     const applicantManagerEmail = `m_bazzaz@isc.co.ir`;
 
-    const closureDateTime = request.updatedAt ?? new Date();
+    const closureDateTime = new Date();
 
     await this.notificationService.sendNotification({
       sourceId: request.id,
@@ -3623,8 +3619,8 @@ export class AssessmentRequestService {
           To: [applicantEmail, applicantManagerEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
+          ...requestDetails(request),
+          AssessmentLayers: requestLayerNames(request),
           ClosureDateTime: this.formatJalaliDateTime(closureDateTime),
         },
       },
@@ -3661,7 +3657,7 @@ export class AssessmentRequestService {
     const applicantEmail = `k_hayrapetian@isc.co.ir`;
     const applicantManagerEmail = `m_bazzaz@isc.co.ir`;
 
-    const reopenDateTime = request.updatedAt ?? new Date();
+    const reopenDateTime = new Date();
 
     await this.notificationService.sendNotification({
       sourceId: request.id,
@@ -3672,9 +3668,7 @@ export class AssessmentRequestService {
           To: [applicantEmail, applicantManagerEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
-          ...applicantData(request),
+          ...requestDetails(request),
           AssessmentLayer: requestLayerNames(request),
           ReopenDateTime: this.formatJalaliDateTime(reopenDateTime),
         },

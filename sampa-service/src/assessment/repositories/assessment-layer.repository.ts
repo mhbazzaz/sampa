@@ -1,4 +1,4 @@
-import { assetData } from '../helpers/notification-data';
+import { requestDetails } from '../helpers/notification-data';
 import {
   BadRequestException,
   Injectable,
@@ -1626,7 +1626,7 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
         ? assessmentLayers[0]
         : `${assessmentLayers.slice(0, -1).join(', ')} / ${assessmentLayers[assessmentLayers.length - 1]}`;
 
-    const acceptanceDateTime = request.updatedAt ?? new Date();
+    const acceptanceDateTime = new Date();
     const timestamp = this.formatJalaliDateTime(acceptanceDateTime);
 
     await this.notificationService.sendNotification({
@@ -1638,9 +1638,8 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
           To: [...new Set([applicantEmail, applicantManagerEmail])],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
-          ...assetData(request),
-          // The exported HTML and required schema use different spellings.
+          ...requestDetails(request),
+          // Keep the legacy alias until existing templates have been reseeded.
           AcceptionDateTime: timestamp,
           AccpetionDateTime: timestamp,
           AssessmentLayers: formattedAssessmentLayers,
@@ -1676,16 +1675,9 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
       );
     }
 
-    const applicantName = [
-      request.applicant!.firstName,
-      request.applicant!.lastName,
-    ]
-      .filter(Boolean)
-      .join(' ');
-
     // const samEmail = `${sam.username}@isc.co.ir`;
     const samEmail = 'k_hayrapetian@isc.co.ir';
-    const submissionDateTime = request.createdAt ?? new Date();
+    const submissionDateTime = new Date();
 
     await this.notificationService.sendNotification({
       sourceId: request.id,
@@ -1696,14 +1688,8 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
           To: [samEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
+          ...requestDetails(request),
           AssessmentLayer: assessmentLayer,
-          AssetName: request.asset?.title,
-          AssetBaseline: request.assetToAuditBaseline,
-          ApplicantName: applicantName,
-          Applicant: {
-            OrganizationUnit: request.applicant!.departmentName,
-          },
           SubmissionDateTime: this.formatJalaliDateTime(submissionDateTime),
         },
       },
@@ -1743,16 +1729,9 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
       );
     }
 
-    const applicantName = [
-      request.applicant.firstName,
-      request.applicant.lastName,
-    ]
-      .filter(Boolean)
-      .join(' ');
-
     // const supervisorEmail = `${supervisor.username}@isc.co.ir`;
     const supervisorEmail = 'k_hayrapetian@isc.co.ir';
-    const submissionDateTime = request.createdAt ?? new Date();
+    const submissionDateTime = new Date();
 
     await this.notificationService.sendNotification({
       sourceId: request.id,
@@ -1763,14 +1742,8 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
           To: [supervisorEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
+          ...requestDetails(request),
           AssessmentLayer: assessmentLayer,
-          AssetName: request.asset?.title,
-          AssetBaseline: request.assetToAuditBaseline,
-          ApplicantName: applicantName,
-          Applicant: {
-            OrganizationUnit: request.applicant.departmentName,
-          },
           SubmissionDateTime: this.formatJalaliDateTime(submissionDateTime),
         },
       },
@@ -1810,16 +1783,9 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
       );
     }
 
-    const applicantName = [
-      request.applicant.firstName,
-      request.applicant.lastName,
-    ]
-      .filter(Boolean)
-      .join(' ');
-
     // const auditorEmail = `${auditor.username}@isc.co.ir`;
     const auditorEmail = 'k_hayrapetian@isc.co.ir';
-    const submissionDateTime = request.createdAt ?? new Date();
+    const submissionDateTime = new Date();
 
     await this.notificationService.sendNotification({
       sourceId: request.id,
@@ -1830,14 +1796,8 @@ export class AssessmentLayerRepository extends AbstractRepository<AssessmentLaye
           To: [auditorEmail],
         },
         Template_Data: {
-          RequestNumber: request.requestNumber,
+          ...requestDetails(request),
           AssessmentLayer: assessmentLayer,
-          AssetName: request.asset?.title,
-          AssetBaseline: request.assetToAuditBaseline,
-          ApplicantName: applicantName,
-          Applicant: {
-            OrganizationUnit: request.applicant.departmentName,
-          },
           SubmissionDateTime: this.formatJalaliDateTime(submissionDateTime),
         },
       },
